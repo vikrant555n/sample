@@ -12,6 +12,7 @@
   const livesVal = document.getElementById("livesVal");
   const spoolVal = document.getElementById("spoolVal");
   const woundVal = document.getElementById("woundVal");
+  const levelBadge = document.getElementById("levelBadge");
   const overlayEyebrow = document.getElementById("overlayEyebrow");
   const overlayTitle = document.getElementById("overlayTitle");
   const overlayDesc = document.getElementById("overlayDesc");
@@ -34,6 +35,7 @@
 
   const state = {
     mode: "ready", // "ready" | "running" | "paused" | "empty" | "gameover" | "complete"
+    level: 1,
     score: 0,
     woundCount: 0,
     mirrorRotations: 0,
@@ -116,7 +118,7 @@
   }
 
   function generateSeamPattern() {
-    const length = 4;
+    const length = state.level >= 2 ? 5 : 4;
     state.seamPattern = Array.from({ length }, () => {
       return THREAD_COLORS[Math.floor(Math.random() * THREAD_COLORS.length)];
     });
@@ -124,6 +126,7 @@
   }
 
   function updateHUD() {
+    levelBadge.textContent = `LEVEL ${state.level}`;
     scoreVal.textContent = String(state.score);
     seamVal.textContent = String(state.seamLevel);
     livesVal.textContent = String(state.lives);
@@ -168,10 +171,17 @@
       pauseBtn.disabled = true;
       pauseBtn.textContent = "Pause";
     } else if (nextMode === "complete") {
-      overlayEyebrow.textContent = "LEVEL 1 COMPLETE";
-      overlayTitle.textContent = `Victory! · ${state.score}`;
-      overlayDesc.textContent = `All Level 1 objectives finished! Threads wound: ${state.woundCount} · Mirror rotations: ${state.mirrorRotations} · Spool left: ${state.spoolRemaining}/${state.spoolMax}.`;
-      overlayStartBtn.textContent = "Play Again";
+      if (state.level === 1) {
+        overlayEyebrow.textContent = "LEVEL 1 COMPLETE";
+        overlayTitle.textContent = `Victory! · ${state.score}`;
+        overlayDesc.textContent = `All Level 1 objectives finished! Ready for the hotter, faster Deep Smelter in Level 2?`;
+        overlayStartBtn.textContent = "Enter Level 2";
+      } else {
+        overlayEyebrow.textContent = "LEVEL 2 COMPLETE";
+        overlayTitle.textContent = `Master Smith! · ${state.score}`;
+        overlayDesc.textContent = `You conquered the Deep Smelter Foundry! Threads wound: ${state.woundCount} · Mirror rotations: ${state.mirrorRotations}.`;
+        overlayStartBtn.textContent = "Play Again";
+      }
       overlay.classList.remove("hidden");
       startBtn.disabled = true;
       pauseBtn.disabled = true;
@@ -190,17 +200,19 @@
     updateHUD();
   }
 
-  function resetGame() {
-    state.score = 0;
+  function resetGame(level = 1) {
+    state.level = level;
+    state.score = level === 1 ? 0 : state.score;
     state.woundCount = 0;
     state.mirrorRotations = 0;
     state.lives = 3;
     state.invulnTimer = 0;
-    state.slagSpawnTimer = 1.8;
+    state.slagSpawnTimer = level >= 2 ? 1.1 : 1.8;
     state.slagObstacles = [];
     state.mirrorAngleDeg = 0;
     state.mirrorDisplayDeg = 0;
     state.switchOn = false;
+    state.spoolMax = level >= 2 ? 14 : 12;
     state.spoolRemaining = state.spoolMax;
     state.seamLevel = 1;
     state.seamFlash = 0;
@@ -365,14 +377,15 @@
     // Spawn & move cooling slag crust obstacles along the catwalk
     state.slagSpawnTimer -= dt;
     if (state.slagSpawnTimer <= 0) {
-      state.slagSpawnTimer = 2.4 + Math.random() * 1.8;
+      state.slagSpawnTimer = state.level >= 2 ? 1.5 + Math.random() * 1.1 : 2.4 + Math.random() * 1.8;
       const fromLeft = Math.random() < 0.5;
+      const baseSpeed = state.level >= 2 ? 175 : 115;
       state.slagObstacles.push({
         x: fromLeft ? -36 : W + 36,
         y: FLOOR_Y - 12,
         w: 38 + Math.random() * 18,
         h: 22,
-        vx: (fromLeft ? 1 : -1) * (115 + Math.random() * 55),
+        vx: (fromLeft ? 1 : -1) * (baseSpeed + Math.random() * 55),
         coolPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -462,14 +475,15 @@
     // Spawn & move cooling slag crust obstacles along the catwalk
     state.slagSpawnTimer -= dt;
     if (state.slagSpawnTimer <= 0) {
-      state.slagSpawnTimer = 2.4 + Math.random() * 1.8;
+      state.slagSpawnTimer = state.level >= 2 ? 1.5 + Math.random() * 1.1 : 2.4 + Math.random() * 1.8;
       const fromLeft = Math.random() < 0.5;
+      const baseSpeed = state.level >= 2 ? 175 : 115;
       state.slagObstacles.push({
         x: fromLeft ? -36 : W + 36,
         y: FLOOR_Y - 12,
         w: 38 + Math.random() * 18,
         h: 22,
-        vx: (fromLeft ? 1 : -1) * (115 + Math.random() * 55),
+        vx: (fromLeft ? 1 : -1) * (baseSpeed + Math.random() * 55),
         coolPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -531,8 +545,10 @@
 
   startBtn.addEventListener("click", () => setMode("running"));
   overlayStartBtn.addEventListener("click", () => {
-    if (state.mode === "empty" || state.mode === "gameover" || state.mode === "complete") {
-      resetGame();
+    if (state.mode === "complete" && state.level === 1) {
+      resetGame(2);
+    } else if (state.mode === "empty" || state.mode === "gameover" || state.mode === "complete") {
+      resetGame(1);
     }
     setMode("running");
   });
@@ -540,7 +556,7 @@
     if (state.mode === "running") setMode("paused");
     else if (state.mode === "paused") setMode("running");
   });
-  resetBtn.addEventListener("click", resetGame);
+  resetBtn.addEventListener("click", () => resetGame(1));
 
   // Simulation update
   function update(dt) {
@@ -576,14 +592,15 @@
     // Spawn & move cooling slag crust obstacles along the catwalk
     state.slagSpawnTimer -= dt;
     if (state.slagSpawnTimer <= 0) {
-      state.slagSpawnTimer = 2.4 + Math.random() * 1.8;
+      state.slagSpawnTimer = state.level >= 2 ? 1.5 + Math.random() * 1.1 : 2.4 + Math.random() * 1.8;
       const fromLeft = Math.random() < 0.5;
+      const baseSpeed = state.level >= 2 ? 175 : 115;
       state.slagObstacles.push({
         x: fromLeft ? -36 : W + 36,
         y: FLOOR_Y - 12,
         w: 38 + Math.random() * 18,
         h: 22,
-        vx: (fromLeft ? 1 : -1) * (115 + Math.random() * 55),
+        vx: (fromLeft ? 1 : -1) * (baseSpeed + Math.random() * 55),
         coolPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -771,11 +788,17 @@
 
   // Drawing helpers
   function drawFoundryBackground() {
-    // Base wall gradient
+    // Base wall gradient (darker, hotter crimson-slate atmosphere in Level 2)
     const wallGrad = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
-    wallGrad.addColorStop(0, "#14100f");
-    wallGrad.addColorStop(0.55, "#231a16");
-    wallGrad.addColorStop(1, "#331e14");
+    if (state.level >= 2) {
+      wallGrad.addColorStop(0, "#120c10");
+      wallGrad.addColorStop(0.55, "#261214");
+      wallGrad.addColorStop(1, "#4a170e");
+    } else {
+      wallGrad.addColorStop(0, "#14100f");
+      wallGrad.addColorStop(0.55, "#231a16");
+      wallGrad.addColorStop(1, "#331e14");
+    }
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, W, FLOOR_Y);
 
