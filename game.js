@@ -436,12 +436,18 @@
       state.slagSpawnTimer = state.level >= 2 ? 1.5 + Math.random() * 1.1 : 2.4 + Math.random() * 1.8;
       const fromLeft = Math.random() < 0.5;
       const baseSpeed = state.level >= 2 ? 175 : 115;
+      const airborne = Math.random() < 0.35;
+      const baseY = airborne ? FLOOR_Y - 78 - Math.random() * 34 : FLOOR_Y - 12;
       state.slagObstacles.push({
         x: fromLeft ? -36 : W + 36,
-        y: FLOOR_Y - 12,
-        w: 38 + Math.random() * 18,
-        h: 22,
+        y: baseY,
+        baseY,
+        airborne,
+        w: 36 + Math.random() * 18,
+        h: airborne ? 20 : 22,
         vx: (fromLeft ? 1 : -1) * (baseSpeed + Math.random() * 55),
+        bobAmp: airborne ? 14 + Math.random() * 10 : 0,
+        bobSpeed: 2.5 + Math.random() * 1.5,
         coolPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -449,6 +455,9 @@
     for (let i = state.slagObstacles.length - 1; i >= 0; i--) {
       const obs = state.slagObstacles[i];
       obs.x += obs.vx * dt;
+      if (obs.airborne) {
+        obs.y = obs.baseY + Math.sin(state.time * obs.bobSpeed + obs.coolPhase) * obs.bobAmp;
+      }
       if (obs.x < -80 || obs.x > W + 80) {
         state.slagObstacles.splice(i, 1);
         continue;
@@ -541,12 +550,18 @@
       state.slagSpawnTimer = state.level >= 2 ? 1.5 + Math.random() * 1.1 : 2.4 + Math.random() * 1.8;
       const fromLeft = Math.random() < 0.5;
       const baseSpeed = state.level >= 2 ? 175 : 115;
+      const airborne = Math.random() < 0.35;
+      const baseY = airborne ? FLOOR_Y - 78 - Math.random() * 34 : FLOOR_Y - 12;
       state.slagObstacles.push({
         x: fromLeft ? -36 : W + 36,
-        y: FLOOR_Y - 12,
-        w: 38 + Math.random() * 18,
-        h: 22,
+        y: baseY,
+        baseY,
+        airborne,
+        w: 36 + Math.random() * 18,
+        h: airborne ? 20 : 22,
         vx: (fromLeft ? 1 : -1) * (baseSpeed + Math.random() * 55),
+        bobAmp: airborne ? 14 + Math.random() * 10 : 0,
+        bobSpeed: 2.5 + Math.random() * 1.5,
         coolPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -554,6 +569,9 @@
     for (let i = state.slagObstacles.length - 1; i >= 0; i--) {
       const obs = state.slagObstacles[i];
       obs.x += obs.vx * dt;
+      if (obs.airborne) {
+        obs.y = obs.baseY + Math.sin(state.time * obs.bobSpeed + obs.coolPhase) * obs.bobAmp;
+      }
       if (obs.x < -80 || obs.x > W + 80) {
         state.slagObstacles.splice(i, 1);
         continue;
@@ -661,12 +679,18 @@
       state.slagSpawnTimer = state.level >= 2 ? 1.5 + Math.random() * 1.1 : 2.4 + Math.random() * 1.8;
       const fromLeft = Math.random() < 0.5;
       const baseSpeed = state.level >= 2 ? 175 : 115;
+      const airborne = Math.random() < 0.35;
+      const baseY = airborne ? FLOOR_Y - 78 - Math.random() * 34 : FLOOR_Y - 12;
       state.slagObstacles.push({
         x: fromLeft ? -36 : W + 36,
-        y: FLOOR_Y - 12,
-        w: 38 + Math.random() * 18,
-        h: 22,
+        y: baseY,
+        baseY,
+        airborne,
+        w: 36 + Math.random() * 18,
+        h: airborne ? 20 : 22,
         vx: (fromLeft ? 1 : -1) * (baseSpeed + Math.random() * 55),
+        bobAmp: airborne ? 14 + Math.random() * 10 : 0,
+        bobSpeed: 2.5 + Math.random() * 1.5,
         coolPhase: Math.random() * Math.PI * 2,
       });
     }
@@ -674,6 +698,9 @@
     for (let i = state.slagObstacles.length - 1; i >= 0; i--) {
       const obs = state.slagObstacles[i];
       obs.x += obs.vx * dt;
+      if (obs.airborne) {
+        obs.y = obs.baseY + Math.sin(state.time * obs.bobSpeed + obs.coolPhase) * obs.bobAmp;
+      }
       if (obs.x < -80 || obs.x > W + 80) {
         state.slagObstacles.splice(i, 1);
         continue;
