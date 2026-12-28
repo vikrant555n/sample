@@ -73,6 +73,18 @@
       maxY: FLOOR_Y - 56,
       woundColors: [],
     },
+    bobbin2: {
+      x: 620,
+      y: 250,
+      targetX: 620,
+      vx: 0,
+      angle: 0,
+      angularVel: 0,
+      spin: 1.5,
+      dripTimer: 0.9,
+      radius: 26,
+      woundColors: [],
+    },
     player: {
       x: W / 2,
       y: FLOOR_Y - 24,
@@ -217,9 +229,9 @@
     state.seamLevel = 1;
     state.seamFlash = 0;
     generateSeamPattern();
-    state.bobbin.x = W / 2;
+    state.bobbin.x = level >= 2 ? 340 : W / 2;
     state.bobbin.y = 220;
-    state.bobbin.targetX = W / 2;
+    state.bobbin.targetX = state.bobbin.x;
     state.bobbin.vx = 0;
     state.bobbin.vy = 0;
     state.bobbin.angle = 0;
@@ -227,6 +239,15 @@
     state.bobbin.spin = 0;
     state.bobbin.dripTimer = 0.6;
     state.bobbin.woundColors = [];
+    state.bobbin2.x = 620;
+    state.bobbin2.y = 250;
+    state.bobbin2.targetX = 620;
+    state.bobbin2.vx = 0;
+    state.bobbin2.angle = 0;
+    state.bobbin2.angularVel = 0;
+    state.bobbin2.spin = 1.5;
+    state.bobbin2.dripTimer = 0.9;
+    state.bobbin2.woundColors = [];
     state.player.x = W / 2;
     state.player.y = FLOOR_Y - state.player.h / 2;
     state.player.vx = 0;
@@ -297,8 +318,8 @@
     };
   }
 
-  function windThreadToBobbin(color) {
-    const b = state.bobbin;
+  function windThreadToBobbin(color, target = state.bobbin) {
+    const b = target;
     b.woundColors.push(color.hex);
     if (b.woundColors.length > 6) {
       b.woundColors.shift();
@@ -354,6 +375,16 @@
       if (Math.hypot(x - t.x, y - t.y) < 28) {
         return t;
       }
+    }
+    return null;
+  }
+
+  function findBobbinAt(x, y, radius = 56) {
+    if (Math.hypot(x - state.bobbin.x, y - state.bobbin.y) < radius) {
+      return state.bobbin;
+    }
+    if (state.level >= 2 && Math.hypot(x - state.bobbin2.x, y - state.bobbin2.y) < radius) {
+      return state.bobbin2;
     }
     return null;
   }
@@ -438,11 +469,12 @@
       return;
     }
 
-    // If a thread is already selected, clicking the bobbin connects it
-    if (state.selectedThread && Math.hypot(pt.x - state.bobbin.x, pt.y - state.bobbin.y) < 52) {
+    // If a thread is already selected, clicking either bobbin connects it
+    const clickedBobbin = findBobbinAt(pt.x, pt.y, 54);
+    if (state.selectedThread && clickedBobbin) {
       const idx = state.threads.indexOf(state.selectedThread);
       if (idx !== -1) state.threads.splice(idx, 1);
-      windThreadToBobbin(state.selectedThread.color);
+      windThreadToBobbin(state.selectedThread.color, clickedBobbin);
       respawnThread();
       state.selectedThread = null;
       return;
@@ -532,10 +564,11 @@
   window.addEventListener("pointerup", (e) => {
     if (state.selectedThread && state.mode === "running") {
       const pt = pointerToCanvas(e);
-      if (Math.hypot(pt.x - state.bobbin.x, pt.y - state.bobbin.y) < 58) {
+      const dropBobbin = findBobbinAt(pt.x, pt.y, 58);
+      if (dropBobbin) {
         const idx = state.threads.indexOf(state.selectedThread);
         if (idx !== -1) state.threads.splice(idx, 1);
-        windThreadToBobbin(state.selectedThread.color);
+        windThreadToBobbin(state.selectedThread.color, dropBobbin);
         respawnThread();
         state.selectedThread = null;
       }
@@ -697,26 +730,16 @@
           break;
         }
       }
-    } else if (Math.abs(p.x - b.x) < 48) {
-      // Wind the carried thread onto the bobbin when standing beneath it
-      b.woundColors.push(p.carrying.hex);
-      if (b.woundColors.length > 6) {
-        b.woundColors.shift();
-      }
-      state.woundCount += 1;
-      state.score += 100;
+    } else if (
+      Math.abs(p.x - b.x) < 48 ||
+      (state.level >= 2 && Math.abs(p.x - state.bobbin2.x) < 48)
+    ) {
+      const targetBobbin =
+        state.level >= 2 && Math.abs(p.x - state.bobbin2.x) < Math.abs(p.x - b.x)
+          ? state.bobbin2
+          : b;
+      windThreadToBobbin(p.carrying, targetBobbin);
       p.carrying = null;
-      for (let k = 0; k < 10; k++) {
-        state.sparks.push({
-          type: "spark",
-          x: b.x + (Math.random() - 0.5) * 32,
-          y: b.y,
-          vx: (Math.random() - 0.5) * 180,
-          vy: -(40 + Math.random() * 140),
-          r: 2 + Math.random() * 2,
-          life: 0.45 + Math.random() * 0.3,
-        });
-      }
     }
 
     // Crucible bobbin smoothly follows its target X (from mouse drag)
@@ -729,6 +752,25 @@
       b.y = 225 + Math.sin(state.time * 1.15) * 62;
     }
     b.spin += dt * 3.4;
+
+    if (state.level >= 2) {
+      const b2 = state.bobbin2;
+      b2.y = 225 + Math.sin(state.time * 1.35 + Math.PI) * 58;
+      b2.spin += dt * 3.9;
+      b2.dripTimer -= dt;
+      if (b2.dripTimer <= 0) {
+        b2.dripTimer = 0.6 + Math.random() * 0.6;
+        state.sparks.push({
+          type: "drip",
+          x: b2.x + (Math.random() - 0.5) * 20,
+          y: b2.y + 30,
+          vx: (Math.random() - 0.5) * 18,
+          vy: 30,
+          r: 3 + Math.random() * 2,
+          life: 3,
+        });
+      }
+    }
 
     // Emit molten-slag droplets from the bobbin core
     b.dripTimer -= dt;
@@ -927,8 +969,7 @@
     }
   }
 
-  function drawCrucibleBobbin() {
-    const b = state.bobbin;
+  function drawCrucibleBobbin(b = state.bobbin) {
 
     // Gantry trolley
     ctx.fillStyle = "#473c35";
@@ -1584,7 +1625,10 @@
     ctx.clearRect(0, 0, W, H);
     drawFoundryBackground();
     drawMirrorsAndSwitch();
-    drawCrucibleBobbin();
+    drawCrucibleBobbin(state.bobbin);
+    if (state.level >= 2) {
+      drawCrucibleBobbin(state.bobbin2);
+    }
     drawThreads();
     drawSlagObstacles();
     drawSlagSparks();
