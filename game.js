@@ -43,8 +43,8 @@
     invulnTimer: 0,
     slagSpawnTimer: 1.8,
     slagObstacles: [],
-    spoolMax: 12,
-    spoolRemaining: 12,
+    spoolMax: 8,
+    spoolRemaining: 8,
     mirrorAngleDeg: 0,
     mirrorDisplayDeg: 0,
     switchOn: false,
@@ -208,10 +208,10 @@
       pauseBtn.disabled = true;
       pauseBtn.textContent = "Pause";
     } else {
-      overlayEyebrow.textContent = "PHASE 10 · LEVEL 1";
+      overlayEyebrow.textContent = "PHASE 15 · LIMITED SPOOLS";
       overlayTitle.textContent = "Crucible Bobbin";
       overlayDesc.textContent =
-        "Finish both Level 1 objectives: complete Seam #1 with matching threads and rotate the mirror switch by 45° — while avoiding cooling slag crusts!";
+        "Spool capacity is now strictly limited to 8 windings! Plan every thread connection carefully to complete Level 1 and the 6-stitch Level 2 seam.";
       overlayStartBtn.textContent = "Enter Foundry";
       overlay.classList.remove("hidden");
       startBtn.disabled = false;
@@ -238,7 +238,7 @@
       m.angleDeg = 0;
       m.displayDeg = 0;
     }
-    state.spoolMax = level >= 2 ? 14 : 12;
+    state.spoolMax = 8;
     state.spoolRemaining = state.spoolMax;
     state.seamLevel = 1;
     state.seamFlash = 0;
