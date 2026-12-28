@@ -323,7 +323,10 @@
   }
 
   function checkLevelComplete() {
-    if (state.mode === "running" && state.seamLevel >= 2 && state.mirrorRotations >= 1) {
+    if (state.mode !== "running") return;
+    if (state.level === 1 && state.seamLevel >= 2 && state.mirrorRotations >= 1) {
+      setMode("complete");
+    } else if (state.level >= 2 && state.seamLevel >= 2 && state.mirrorRotations >= 2) {
       setMode("complete");
     }
   }
@@ -1210,28 +1213,33 @@
     ctx.textAlign = "center";
     ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
 
-    // Compact Level 1 objectives checklist (top-left)
+    // Compact objectives checklist (top-left)
     const seamDone = state.seamLevel >= 2;
-    const mirrorDone = state.mirrorRotations >= 1;
+    const targetRotations = state.level >= 2 ? 2 : 1;
+    const mirrorDone = state.mirrorRotations >= targetRotations;
     ctx.fillStyle = "rgba(22, 17, 15, 0.84)";
-    ctx.strokeStyle = "#463b34";
+    ctx.strokeStyle = state.level >= 2 ? "#ff6b35" : "#463b34";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(16, GANTRY_Y + 18, 198, 52, 6);
+    ctx.roundRect(16, GANTRY_Y + 18, 212, 52, 6);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = "left";
     ctx.font = "bold 10px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#c9b8aa";
-    ctx.fillText("LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
+    ctx.fillStyle = state.level >= 2 ? "#ff9d2e" : "#c9b8aa";
+    ctx.fillText(state.level >= 2 ? "FINAL CHALLENGE" : "LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
 
     ctx.font = "11px 'Segoe UI', sans-serif";
     ctx.fillStyle = seamDone ? "#38d39f" : "#ddd2c8";
     ctx.fillText(`${seamDone ? "✓" : "○"} Complete Seam #1`, 26, GANTRY_Y + 50);
 
     ctx.fillStyle = mirrorDone ? "#38d39f" : "#ddd2c8";
-    ctx.fillText(`${mirrorDone ? "✓" : "○"} Rotate Mirror Switch`, 26, GANTRY_Y + 64);
+    ctx.fillText(
+      `${mirrorDone ? "✓" : "○"} Rotate Mirrors (${Math.min(state.mirrorRotations, targetRotations)}/${targetRotations})`,
+      26,
+      GANTRY_Y + 64
+    );
 
     ctx.restore();
   }
@@ -1409,28 +1417,33 @@
     ctx.textAlign = "center";
     ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
 
-    // Compact Level 1 objectives checklist (top-left)
+    // Compact objectives checklist (top-left)
     const seamDone = state.seamLevel >= 2;
-    const mirrorDone = state.mirrorRotations >= 1;
+    const targetRotations = state.level >= 2 ? 2 : 1;
+    const mirrorDone = state.mirrorRotations >= targetRotations;
     ctx.fillStyle = "rgba(22, 17, 15, 0.84)";
-    ctx.strokeStyle = "#463b34";
+    ctx.strokeStyle = state.level >= 2 ? "#ff6b35" : "#463b34";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(16, GANTRY_Y + 18, 198, 52, 6);
+    ctx.roundRect(16, GANTRY_Y + 18, 212, 52, 6);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = "left";
     ctx.font = "bold 10px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#c9b8aa";
-    ctx.fillText("LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
+    ctx.fillStyle = state.level >= 2 ? "#ff9d2e" : "#c9b8aa";
+    ctx.fillText(state.level >= 2 ? "FINAL CHALLENGE" : "LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
 
     ctx.font = "11px 'Segoe UI', sans-serif";
     ctx.fillStyle = seamDone ? "#38d39f" : "#ddd2c8";
     ctx.fillText(`${seamDone ? "✓" : "○"} Complete Seam #1`, 26, GANTRY_Y + 50);
 
     ctx.fillStyle = mirrorDone ? "#38d39f" : "#ddd2c8";
-    ctx.fillText(`${mirrorDone ? "✓" : "○"} Rotate Mirror Switch`, 26, GANTRY_Y + 64);
+    ctx.fillText(
+      `${mirrorDone ? "✓" : "○"} Rotate Mirrors (${Math.min(state.mirrorRotations, targetRotations)}/${targetRotations})`,
+      26,
+      GANTRY_Y + 64
+    );
 
     ctx.restore();
   }
@@ -1617,28 +1630,33 @@
     ctx.textAlign = "center";
     ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
 
-    // Compact Level 1 objectives checklist (top-left)
+    // Compact objectives checklist (top-left)
     const seamDone = state.seamLevel >= 2;
-    const mirrorDone = state.mirrorRotations >= 1;
+    const targetRotations = state.level >= 2 ? 2 : 1;
+    const mirrorDone = state.mirrorRotations >= targetRotations;
     ctx.fillStyle = "rgba(22, 17, 15, 0.84)";
-    ctx.strokeStyle = "#463b34";
+    ctx.strokeStyle = state.level >= 2 ? "#ff6b35" : "#463b34";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.roundRect(16, GANTRY_Y + 18, 198, 52, 6);
+    ctx.roundRect(16, GANTRY_Y + 18, 212, 52, 6);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = "left";
     ctx.font = "bold 10px 'Segoe UI', sans-serif";
-    ctx.fillStyle = "#c9b8aa";
-    ctx.fillText("LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
+    ctx.fillStyle = state.level >= 2 ? "#ff9d2e" : "#c9b8aa";
+    ctx.fillText(state.level >= 2 ? "FINAL CHALLENGE" : "LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
 
     ctx.font = "11px 'Segoe UI', sans-serif";
     ctx.fillStyle = seamDone ? "#38d39f" : "#ddd2c8";
     ctx.fillText(`${seamDone ? "✓" : "○"} Complete Seam #1`, 26, GANTRY_Y + 50);
 
     ctx.fillStyle = mirrorDone ? "#38d39f" : "#ddd2c8";
-    ctx.fillText(`${mirrorDone ? "✓" : "○"} Rotate Mirror Switch`, 26, GANTRY_Y + 64);
+    ctx.fillText(
+      `${mirrorDone ? "✓" : "○"} Rotate Mirrors (${Math.min(state.mirrorRotations, targetRotations)}/${targetRotations})`,
+      26,
+      GANTRY_Y + 64
+    );
 
     ctx.restore();
   }
