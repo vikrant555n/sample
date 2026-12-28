@@ -30,6 +30,8 @@
       vy: 0,
       angle: 0,
       angularVel: 0,
+      spin: 0,
+      dripTimer: 0.6,
       radius: 26,
       minY: 130,
       maxY: FLOOR_Y - 56,
@@ -103,6 +105,8 @@
     state.bobbin.vy = 0;
     state.bobbin.angle = 0;
     state.bobbin.angularVel = 0;
+    state.bobbin.spin = 0;
+    state.bobbin.dripTimer = 0.6;
     state.player.x = W / 2;
     state.player.y = FLOOR_Y - state.player.h / 2;
     state.player.vx = 0;
@@ -229,6 +233,59 @@
     const prevX = b.x;
     b.x += (b.targetX - b.x) * Math.min(1, dt * 10);
     b.vx = (b.x - prevX) / Math.max(dt, 0.001);
+
+    // Molten-slag bobbin mechanism: rhythmic winding & spool rotation
+    if (!state.dragging) {
+      b.y = 225 + Math.sin(state.time * 1.15) * 62;
+    }
+    b.spin += dt * 3.4;
+
+    // Emit molten-slag droplets from the bobbin core
+    b.dripTimer -= dt;
+    if (b.dripTimer <= 0) {
+      b.dripTimer = 0.45 + Math.random() * 0.55;
+      state.sparks.push({
+        type: "drip",
+        x: b.x + (Math.random() - 0.5) * 24,
+        y: b.y + 30,
+        vx: (Math.random() - 0.5) * 18,
+        vy: 30,
+        r: 3.5 + Math.random() * 2.5,
+        life: 3,
+      });
+    }
+
+    // Update dripping slag & splash sparks
+    for (let i = state.sparks.length - 1; i >= 0; i--) {
+      const s = state.sparks[i];
+      if (s.type === "drip") {
+        s.vy += 520 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        if (s.y >= FLOOR_Y + 10) {
+          for (let k = 0; k < 5; k++) {
+            state.sparks.push({
+              type: "spark",
+              x: s.x,
+              y: FLOOR_Y + 10,
+              vx: (Math.random() - 0.5) * 140,
+              vy: -(60 + Math.random() * 110),
+              r: 1.5 + Math.random() * 1.8,
+              life: 0.35 + Math.random() * 0.25,
+            });
+          }
+          state.sparks.splice(i, 1);
+        }
+      } else {
+        s.vy += 380 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+        if (s.life <= 0) {
+          state.sparks.splice(i, 1);
+        }
+      }
+    }
 
     // Subtle pendulum sway when trolley accelerates
     const spring = -18 * b.angle - 3.2 * b.angularVel;
@@ -435,21 +492,64 @@
     ctx.closePath();
     ctx.fill();
 
-    // Molten coil bands
-    ctx.strokeStyle = "#ff8c2a";
-    ctx.lineWidth = 3;
-    for (const cy of [-4, 4, 12]) {
+    // Molten coil bands scrolling vertically to show spool rotation
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(-24, -14);
+    ctx.lineTo(24, -14);
+    ctx.lineTo(18, 22);
+    ctx.lineTo(-18, 22);
+    ctx.closePath();
+    ctx.clip();
+
+    const coilShift = (b.spin * 6) % 10;
+    for (let cy = -24 + coilShift; cy < 30; cy += 10) {
+      ctx.strokeStyle = "#ff5e14";
+      ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(-21 + (cy + 14) * 0.14, cy);
-      ctx.lineTo(21 - (cy + 14) * 0.14, cy);
+      ctx.moveTo(-24, cy);
+      ctx.lineTo(24, cy);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-24, cy - 1);
+      ctx.lineTo(24, cy - 1);
       ctx.stroke();
     }
+    ctx.restore();
 
-    // Bottom flange
+    // Bottom flange with rotating rivet indicator
     ctx.fillStyle = "#463b34";
     ctx.fillRect(-26, 22, 52, 9);
+    const rivetX = Math.sin(b.spin) * 18;
+    ctx.fillStyle = "#ffd166";
+    ctx.beginPath();
+    ctx.arc(rivetX, 26.5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
+  }
+
+  function drawSlagSparks() {
+    for (const s of state.sparks) {
+      if (s.type === "drip") {
+        ctx.fillStyle = "#ff9d2e";
+        ctx.beginPath();
+        ctx.ellipse(s.x, s.y, s.r * 0.85, s.r * 1.25, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff0a6";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y - 1, s.r * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(255, 195, 75, ${Math.min(1, s.life * 2.2)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   function drawPlayer() {
@@ -541,6 +641,7 @@
     ctx.clearRect(0, 0, W, H);
     drawFoundryBackground();
     drawCrucibleBobbin();
+    drawSlagSparks();
     drawPlayer();
     drawEmbers();
   }
