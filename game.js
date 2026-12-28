@@ -33,9 +33,10 @@
   ];
 
   const state = {
-    mode: "ready", // "ready" | "running" | "paused" | "empty" | "gameover"
+    mode: "ready", // "ready" | "running" | "paused" | "empty" | "gameover" | "complete"
     score: 0,
     woundCount: 0,
+    mirrorRotations: 0,
     lives: 3,
     invulnTimer: 0,
     slagSpawnTimer: 1.8,
@@ -166,11 +167,20 @@
       startBtn.disabled = true;
       pauseBtn.disabled = true;
       pauseBtn.textContent = "Pause";
+    } else if (nextMode === "complete") {
+      overlayEyebrow.textContent = "LEVEL 1 COMPLETE";
+      overlayTitle.textContent = `Victory! · ${state.score}`;
+      overlayDesc.textContent = `All Level 1 objectives finished! Threads wound: ${state.woundCount} · Mirror rotations: ${state.mirrorRotations} · Spool left: ${state.spoolRemaining}/${state.spoolMax}.`;
+      overlayStartBtn.textContent = "Play Again";
+      overlay.classList.remove("hidden");
+      startBtn.disabled = true;
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = "Pause";
     } else {
-      overlayEyebrow.textContent = "PHASE 8 · SLAG CRUST";
+      overlayEyebrow.textContent = "PHASE 10 · LEVEL 1";
       overlayTitle.textContent = "Crucible Bobbin";
       overlayDesc.textContent =
-        "Jump over cooling slag crust obstacles rolling along the catwalk while matching the seam pattern before your spool runs out!";
+        "Finish both Level 1 objectives: complete Seam #1 with matching threads and rotate the mirror switch by 45° — while avoiding cooling slag crusts!";
       overlayStartBtn.textContent = "Enter Foundry";
       overlay.classList.remove("hidden");
       startBtn.disabled = false;
@@ -183,6 +193,7 @@
   function resetGame() {
     state.score = 0;
     state.woundCount = 0;
+    state.mirrorRotations = 0;
     state.lives = 3;
     state.invulnTimer = 0;
     state.slagSpawnTimer = 1.8;
@@ -221,6 +232,7 @@
   function toggleMirrorSwitch() {
     state.switchOn = !state.switchOn;
     state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
+    state.mirrorRotations += 1;
     for (const m of state.mirrors) {
       for (let k = 0; k < 6; k++) {
         state.sparks.push({
@@ -233,6 +245,13 @@
           life: 0.35 + Math.random() * 0.2,
         });
       }
+    }
+    checkLevelComplete();
+  }
+
+  function checkLevelComplete() {
+    if (state.mode === "running" && state.seamLevel >= 2 && state.mirrorRotations >= 1) {
+      setMode("complete");
     }
   }
 
@@ -284,12 +303,13 @@
         state.seamLevel += 1;
         state.seamFlash = 0.8;
         generateSeamPattern();
+        checkLevelComplete();
       }
     } else {
       state.score += 25;
     }
 
-    if (state.spoolRemaining <= 0) {
+    if (state.mode === "running" && state.spoolRemaining <= 0) {
       setMode("empty");
     }
 
@@ -511,7 +531,7 @@
 
   startBtn.addEventListener("click", () => setMode("running"));
   overlayStartBtn.addEventListener("click", () => {
-    if (state.mode === "empty" || state.mode === "gameover") {
+    if (state.mode === "empty" || state.mode === "gameover" || state.mode === "complete") {
       resetGame();
     }
     setMode("running");
@@ -1017,6 +1037,29 @@
     ctx.textAlign = "center";
     ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
 
+    // Compact Level 1 objectives checklist (top-left)
+    const seamDone = state.seamLevel >= 2;
+    const mirrorDone = state.mirrorRotations >= 1;
+    ctx.fillStyle = "rgba(22, 17, 15, 0.84)";
+    ctx.strokeStyle = "#463b34";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, GANTRY_Y + 18, 198, 52, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#c9b8aa";
+    ctx.fillText("LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
+
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = seamDone ? "#38d39f" : "#ddd2c8";
+    ctx.fillText(`${seamDone ? "✓" : "○"} Complete Seam #1`, 26, GANTRY_Y + 50);
+
+    ctx.fillStyle = mirrorDone ? "#38d39f" : "#ddd2c8";
+    ctx.fillText(`${mirrorDone ? "✓" : "○"} Rotate Mirror Switch`, 26, GANTRY_Y + 64);
+
     ctx.restore();
   }
 
@@ -1192,6 +1235,29 @@
     ctx.font = "bold 9px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
+
+    // Compact Level 1 objectives checklist (top-left)
+    const seamDone = state.seamLevel >= 2;
+    const mirrorDone = state.mirrorRotations >= 1;
+    ctx.fillStyle = "rgba(22, 17, 15, 0.84)";
+    ctx.strokeStyle = "#463b34";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, GANTRY_Y + 18, 198, 52, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#c9b8aa";
+    ctx.fillText("LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
+
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = seamDone ? "#38d39f" : "#ddd2c8";
+    ctx.fillText(`${seamDone ? "✓" : "○"} Complete Seam #1`, 26, GANTRY_Y + 50);
+
+    ctx.fillStyle = mirrorDone ? "#38d39f" : "#ddd2c8";
+    ctx.fillText(`${mirrorDone ? "✓" : "○"} Rotate Mirror Switch`, 26, GANTRY_Y + 64);
 
     ctx.restore();
   }
@@ -1377,6 +1443,29 @@
     ctx.font = "bold 9px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
+
+    // Compact Level 1 objectives checklist (top-left)
+    const seamDone = state.seamLevel >= 2;
+    const mirrorDone = state.mirrorRotations >= 1;
+    ctx.fillStyle = "rgba(22, 17, 15, 0.84)";
+    ctx.strokeStyle = "#463b34";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(16, GANTRY_Y + 18, 198, 52, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#c9b8aa";
+    ctx.fillText("LEVEL 1 OBJECTIVES", 26, GANTRY_Y + 34);
+
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    ctx.fillStyle = seamDone ? "#38d39f" : "#ddd2c8";
+    ctx.fillText(`${seamDone ? "✓" : "○"} Complete Seam #1`, 26, GANTRY_Y + 50);
+
+    ctx.fillStyle = mirrorDone ? "#38d39f" : "#ddd2c8";
+    ctx.fillText(`${mirrorDone ? "✓" : "○"} Rotate Mirror Switch`, 26, GANTRY_Y + 64);
 
     ctx.restore();
   }
