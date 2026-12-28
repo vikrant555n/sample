@@ -213,10 +213,10 @@
         overlayDesc.textContent = `All Level 1 objectives finished! Ready for the hotter, faster Deep Smelter in Level 2?`;
         overlayStartBtn.textContent = "Enter Level 2";
       } else {
-        overlayEyebrow.textContent = "LEVEL 2 COMPLETE";
+        overlayEyebrow.textContent = "FINAL VICTORY · 20/20 PHASES COMPLETED";
         overlayTitle.textContent = `Master Smith! · ${state.score}`;
-        overlayDesc.textContent = `You conquered the Deep Smelter Foundry! Threads wound: ${state.woundCount} · Mirror rotations: ${state.mirrorRotations}.`;
-        overlayStartBtn.textContent = "Play Again";
+        overlayDesc.textContent = `Completed Phases: 20/20 · Final Score: ${state.score} · Threads Wound: ${state.woundCount} · Mirror Rotations: ${state.mirrorRotations} · Time Left: ${Math.ceil(state.timeLeft)}s.`;
+        overlayStartBtn.textContent = "Restart Game";
       }
       overlay.classList.remove("hidden");
       startBtn.disabled = true;
