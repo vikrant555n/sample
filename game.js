@@ -8,6 +8,7 @@
   const overlayStartBtn = document.getElementById("overlayStartBtn");
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
+  const seamVal = document.getElementById("seamVal");
   const woundVal = document.getElementById("woundVal");
   const tempVal = document.getElementById("tempVal");
   const statusVal = document.getElementById("statusVal");
@@ -30,6 +31,10 @@
     mode: "ready", // "ready" | "running" | "paused"
     score: 0,
     woundCount: 0,
+    seamLevel: 1,
+    seamPattern: [],
+    seamProgress: 0,
+    seamFlash: 0,
     time: 0,
     bobbin: {
       x: W / 2,
@@ -90,8 +95,17 @@
     }));
   }
 
+  function generateSeamPattern() {
+    const length = 4;
+    state.seamPattern = Array.from({ length }, () => {
+      return THREAD_COLORS[Math.floor(Math.random() * THREAD_COLORS.length)];
+    });
+    state.seamProgress = 0;
+  }
+
   function updateHUD() {
     scoreVal.textContent = String(state.score);
+    seamVal.textContent = String(state.seamLevel);
     woundVal.textContent = String(state.woundCount);
     const heat = Math.round(
       760 + ((state.bobbin.y - state.bobbin.minY) / (state.bobbin.maxY - state.bobbin.minY)) * 420
@@ -125,6 +139,9 @@
   function resetGame() {
     state.score = 0;
     state.woundCount = 0;
+    state.seamLevel = 1;
+    state.seamFlash = 0;
+    generateSeamPattern();
     state.bobbin.x = W / 2;
     state.bobbin.y = 220;
     state.bobbin.targetX = W / 2;
@@ -181,7 +198,21 @@
       b.woundColors.shift();
     }
     state.woundCount += 1;
-    state.score += 100;
+
+    const target = state.seamPattern[state.seamProgress];
+    if (target && color.hex === target.hex) {
+      state.seamProgress += 1;
+      state.score += 150;
+      if (state.seamProgress >= state.seamPattern.length) {
+        state.score += 300;
+        state.seamLevel += 1;
+        state.seamFlash = 0.8;
+        generateSeamPattern();
+      }
+    } else {
+      state.score += 25;
+    }
+
     for (let k = 0; k < 10; k++) {
       state.sparks.push({
         type: "spark",
@@ -216,6 +247,10 @@
   }
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (state.seamFlash > 0) {
+      state.seamFlash = Math.max(0, state.seamFlash - dt);
+    }
+
     if (state.mode !== "running") return;
     const pt = pointerToCanvas(e);
     state.mouse = pt;
@@ -246,6 +281,10 @@
   window.addEventListener("pointermove", (e) => {
     const pt = pointerToCanvas(e);
     state.mouse = pt;
+    if (state.seamFlash > 0) {
+      state.seamFlash = Math.max(0, state.seamFlash - dt);
+    }
+
     if (state.mode !== "running") return;
 
     state.hoveredThread = findThreadAt(pt.x, pt.y);
@@ -292,6 +331,10 @@
       }
       if (ember.x < 0) ember.x = W;
       if (ember.x > W) ember.x = 0;
+    }
+
+    if (state.seamFlash > 0) {
+      state.seamFlash = Math.max(0, state.seamFlash - dt);
     }
 
     if (state.mode !== "running") return;
@@ -883,6 +926,80 @@
     }
   }
 
+  function drawSeamPattern() {
+    const count = state.seamPattern.length;
+    if (!count) return;
+    const panelW = 290;
+    const panelH = 52;
+    const px = (W - panelW) / 2;
+    const py = GANTRY_Y + 18;
+
+    ctx.save();
+    // Panel backing
+    ctx.fillStyle = "rgba(22, 17, 15, 0.88)";
+    ctx.strokeStyle = state.seamFlash > 0 ? "#ffd166" : "#5c4f47";
+    ctx.lineWidth = state.seamFlash > 0 ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.roundRect(px, py, panelW, panelH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Label
+    ctx.fillStyle = "#c9b8aa";
+    ctx.font = "bold 10px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(`SEAM #${state.seamLevel}`, px + 14, py + 22);
+    ctx.fillStyle = "#8a7a6e";
+    ctx.fillText(`${state.seamProgress}/${count}`, px + 14, py + 38);
+
+    // Connecting stitch line
+    const startX = px + 96;
+    const step = 50;
+    const cy = py + panelH / 2;
+    ctx.strokeStyle = "#463b34";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(startX, cy);
+    ctx.lineTo(startX + (count - 1) * step, cy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Stitch nodes
+    state.seamPattern.forEach((col, i) => {
+      const nx = startX + i * step;
+      const done = i < state.seamProgress;
+      const current = i === state.seamProgress;
+
+      if (current) {
+        ctx.strokeStyle = "#ffd166";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(nx, cy, 16 + Math.sin(state.time * 7) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = done ? 1 : current ? 1 : 0.45;
+      ctx.fillStyle = col.hex;
+      ctx.beginPath();
+      ctx.arc(nx, cy, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (done) {
+        ctx.strokeStyle = "#14100f";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(nx - 5, cy);
+        ctx.lineTo(nx - 1, cy + 4);
+        ctx.lineTo(nx + 5, cy - 4);
+        ctx.stroke();
+      }
+    });
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, W, H);
     drawFoundryBackground();
@@ -891,6 +1008,7 @@
     drawSlagSparks();
     drawPlayer();
     drawEmbers();
+    drawSeamPattern();
   }
 
   let lastTime = performance.now();
