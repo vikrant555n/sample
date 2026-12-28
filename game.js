@@ -9,6 +9,7 @@
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
   const seamVal = document.getElementById("seamVal");
+  const livesVal = document.getElementById("livesVal");
   const spoolVal = document.getElementById("spoolVal");
   const woundVal = document.getElementById("woundVal");
   const overlayEyebrow = document.getElementById("overlayEyebrow");
@@ -32,9 +33,13 @@
   ];
 
   const state = {
-    mode: "ready", // "ready" | "running" | "paused" | "empty"
+    mode: "ready", // "ready" | "running" | "paused" | "empty" | "gameover"
     score: 0,
     woundCount: 0,
+    lives: 3,
+    invulnTimer: 0,
+    slagSpawnTimer: 1.8,
+    slagObstacles: [],
     spoolMax: 12,
     spoolRemaining: 12,
     seamLevel: 1,
@@ -112,6 +117,7 @@
   function updateHUD() {
     scoreVal.textContent = String(state.score);
     seamVal.textContent = String(state.seamLevel);
+    livesVal.textContent = String(state.lives);
     spoolVal.textContent = `${state.spoolRemaining}/${state.spoolMax}`;
     woundVal.textContent = String(state.woundCount);
     const heat = Math.round(
@@ -143,11 +149,20 @@
       startBtn.disabled = true;
       pauseBtn.disabled = true;
       pauseBtn.textContent = "Pause";
+    } else if (nextMode === "gameover") {
+      overlayEyebrow.textContent = "SLAG CRUST HIT";
+      overlayTitle.textContent = `Game Over · ${state.score}`;
+      overlayDesc.textContent = `You ran out of lives! Seams completed: ${state.seamLevel - 1} · Threads wound: ${state.woundCount}.`;
+      overlayStartBtn.textContent = "Restart Run";
+      overlay.classList.remove("hidden");
+      startBtn.disabled = true;
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = "Pause";
     } else {
-      overlayEyebrow.textContent = "PHASE 7 · SPOOL LIMIT";
+      overlayEyebrow.textContent = "PHASE 8 · SLAG CRUST";
       overlayTitle.textContent = "Crucible Bobbin";
       overlayDesc.textContent =
-        "Your thread spool has a limited capacity of 12 windings. Match the seam pattern in order to maximize your score before the spool runs out!";
+        "Jump over cooling slag crust obstacles rolling along the catwalk while matching the seam pattern before your spool runs out!";
       overlayStartBtn.textContent = "Enter Foundry";
       overlay.classList.remove("hidden");
       startBtn.disabled = false;
@@ -160,6 +175,10 @@
   function resetGame() {
     state.score = 0;
     state.woundCount = 0;
+    state.lives = 3;
+    state.invulnTimer = 0;
+    state.slagSpawnTimer = 1.8;
+    state.slagObstacles = [];
     state.spoolRemaining = state.spoolMax;
     state.seamLevel = 1;
     state.seamFlash = 0;
@@ -279,6 +298,58 @@
     }
 
     if (state.mode !== "running") return;
+
+    if (state.invulnTimer > 0) {
+      state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+    }
+
+    // Spawn & move cooling slag crust obstacles along the catwalk
+    state.slagSpawnTimer -= dt;
+    if (state.slagSpawnTimer <= 0) {
+      state.slagSpawnTimer = 2.4 + Math.random() * 1.8;
+      const fromLeft = Math.random() < 0.5;
+      state.slagObstacles.push({
+        x: fromLeft ? -36 : W + 36,
+        y: FLOOR_Y - 12,
+        w: 38 + Math.random() * 18,
+        h: 22,
+        vx: (fromLeft ? 1 : -1) * (115 + Math.random() * 55),
+        coolPhase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    for (let i = state.slagObstacles.length - 1; i >= 0; i--) {
+      const obs = state.slagObstacles[i];
+      obs.x += obs.vx * dt;
+      if (obs.x < -80 || obs.x > W + 80) {
+        state.slagObstacles.splice(i, 1);
+        continue;
+      }
+      // Collision check with player
+      if (state.invulnTimer <= 0) {
+        const hitX = Math.abs(state.player.x - obs.x) < (state.player.w + obs.w) * 0.42;
+        const hitY = Math.abs(state.player.y - obs.y) < (state.player.h + obs.h) * 0.42;
+        if (hitX && hitY) {
+          state.lives = Math.max(0, state.lives - 1);
+          state.invulnTimer = 1.25;
+          for (let k = 0; k < 12; k++) {
+            state.sparks.push({
+              type: "spark",
+              x: state.player.x,
+              y: state.player.y,
+              vx: (Math.random() - 0.5) * 210,
+              vy: -(60 + Math.random() * 140),
+              r: 2 + Math.random() * 2,
+              life: 0.4 + Math.random() * 0.25,
+            });
+          }
+          if (state.lives <= 0) {
+            setMode("gameover");
+            return;
+          }
+        }
+      }
+    }
     const pt = pointerToCanvas(e);
     state.mouse = pt;
 
@@ -314,6 +385,58 @@
 
     if (state.mode !== "running") return;
 
+    if (state.invulnTimer > 0) {
+      state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+    }
+
+    // Spawn & move cooling slag crust obstacles along the catwalk
+    state.slagSpawnTimer -= dt;
+    if (state.slagSpawnTimer <= 0) {
+      state.slagSpawnTimer = 2.4 + Math.random() * 1.8;
+      const fromLeft = Math.random() < 0.5;
+      state.slagObstacles.push({
+        x: fromLeft ? -36 : W + 36,
+        y: FLOOR_Y - 12,
+        w: 38 + Math.random() * 18,
+        h: 22,
+        vx: (fromLeft ? 1 : -1) * (115 + Math.random() * 55),
+        coolPhase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    for (let i = state.slagObstacles.length - 1; i >= 0; i--) {
+      const obs = state.slagObstacles[i];
+      obs.x += obs.vx * dt;
+      if (obs.x < -80 || obs.x > W + 80) {
+        state.slagObstacles.splice(i, 1);
+        continue;
+      }
+      // Collision check with player
+      if (state.invulnTimer <= 0) {
+        const hitX = Math.abs(state.player.x - obs.x) < (state.player.w + obs.w) * 0.42;
+        const hitY = Math.abs(state.player.y - obs.y) < (state.player.h + obs.h) * 0.42;
+        if (hitX && hitY) {
+          state.lives = Math.max(0, state.lives - 1);
+          state.invulnTimer = 1.25;
+          for (let k = 0; k < 12; k++) {
+            state.sparks.push({
+              type: "spark",
+              x: state.player.x,
+              y: state.player.y,
+              vx: (Math.random() - 0.5) * 210,
+              vy: -(60 + Math.random() * 140),
+              r: 2 + Math.random() * 2,
+              life: 0.4 + Math.random() * 0.25,
+            });
+          }
+          if (state.lives <= 0) {
+            setMode("gameover");
+            return;
+          }
+        }
+      }
+    }
+
     state.hoveredThread = findThreadAt(pt.x, pt.y);
     canvas.style.cursor = state.selectedThread || state.hoveredThread ? "pointer" : state.dragging ? "grabbing" : "grab";
 
@@ -338,7 +461,7 @@
 
   startBtn.addEventListener("click", () => setMode("running"));
   overlayStartBtn.addEventListener("click", () => {
-    if (state.mode === "empty") {
+    if (state.mode === "empty" || state.mode === "gameover") {
       resetGame();
     }
     setMode("running");
@@ -370,6 +493,58 @@
     }
 
     if (state.mode !== "running") return;
+
+    if (state.invulnTimer > 0) {
+      state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+    }
+
+    // Spawn & move cooling slag crust obstacles along the catwalk
+    state.slagSpawnTimer -= dt;
+    if (state.slagSpawnTimer <= 0) {
+      state.slagSpawnTimer = 2.4 + Math.random() * 1.8;
+      const fromLeft = Math.random() < 0.5;
+      state.slagObstacles.push({
+        x: fromLeft ? -36 : W + 36,
+        y: FLOOR_Y - 12,
+        w: 38 + Math.random() * 18,
+        h: 22,
+        vx: (fromLeft ? 1 : -1) * (115 + Math.random() * 55),
+        coolPhase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    for (let i = state.slagObstacles.length - 1; i >= 0; i--) {
+      const obs = state.slagObstacles[i];
+      obs.x += obs.vx * dt;
+      if (obs.x < -80 || obs.x > W + 80) {
+        state.slagObstacles.splice(i, 1);
+        continue;
+      }
+      // Collision check with player
+      if (state.invulnTimer <= 0) {
+        const hitX = Math.abs(state.player.x - obs.x) < (state.player.w + obs.w) * 0.42;
+        const hitY = Math.abs(state.player.y - obs.y) < (state.player.h + obs.h) * 0.42;
+        if (hitX && hitY) {
+          state.lives = Math.max(0, state.lives - 1);
+          state.invulnTimer = 1.25;
+          for (let k = 0; k < 12; k++) {
+            state.sparks.push({
+              type: "spark",
+              x: state.player.x,
+              y: state.player.y,
+              vx: (Math.random() - 0.5) * 210,
+              vy: -(60 + Math.random() * 140),
+              r: 2 + Math.random() * 2,
+              life: 0.4 + Math.random() * 0.25,
+            });
+          }
+          if (state.lives <= 0) {
+            setMode("gameover");
+            return;
+          }
+        }
+      }
+    }
 
     const b = state.bobbin;
     const p = state.player;
@@ -810,8 +985,55 @@
     }
   }
 
+  function drawSlagObstacles() {
+    for (const obs of state.slagObstacles) {
+      const hw = obs.w / 2;
+      const glow = 0.65 + Math.sin(state.time * 5 + obs.coolPhase) * 0.35;
+
+      ctx.save();
+      ctx.translate(obs.x, obs.y);
+
+      // Subtle heat halo
+      const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, hw + 10);
+      halo.addColorStop(0, `rgba(255, 90, 20, ${0.35 * glow})`);
+      halo.addColorStop(1, "rgba(255, 60, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, hw + 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Jagged cooling slag crust mound
+      ctx.fillStyle = "#2b221f";
+      ctx.beginPath();
+      ctx.moveTo(-hw, 12);
+      ctx.lineTo(-hw + 5, -4);
+      ctx.lineTo(-hw * 0.3, -12);
+      ctx.lineTo(hw * 0.15, -7);
+      ctx.lineTo(hw * 0.45, -13);
+      ctx.lineTo(hw - 4, -2);
+      ctx.lineTo(hw, 12);
+      ctx.closePath();
+      ctx.fill();
+
+      // Glowing molten cracks inside the crust
+      ctx.strokeStyle = `rgba(255, 130, 35, ${glow})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-hw * 0.55, 9);
+      ctx.lineTo(-hw * 0.2, -5);
+      ctx.lineTo(hw * 0.1, 4);
+      ctx.lineTo(hw * 0.45, -6);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
   function drawPlayer() {
     const p = state.player;
+    if (state.invulnTimer > 0 && Math.floor(state.time * 16) % 2 === 0) {
+      return;
+    }
     const isMoving = Math.abs(p.vx) > 5 && p.onGround;
     const legSwing = isMoving ? Math.sin(p.walkPhase) * 8 : 0;
     const bob = isMoving ? Math.abs(Math.cos(p.walkPhase)) * 2.5 : Math.sin(state.time * 3) * 1;
@@ -1109,6 +1331,7 @@
     drawFoundryBackground();
     drawCrucibleBobbin();
     drawThreads();
+    drawSlagObstacles();
     drawSlagSparks();
     drawPlayer();
     drawEmbers();
