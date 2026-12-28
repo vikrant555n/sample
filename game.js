@@ -61,6 +61,9 @@
     threads: [],
     keys: new Set(),
     dragging: false,
+    selectedThread: null,
+    mouse: { x: W / 2, y: H / 2 },
+    hoveredThread: null,
     embers: [],
     sparks: [],
   };
@@ -171,22 +174,99 @@
     };
   }
 
+  function windThreadToBobbin(color) {
+    const b = state.bobbin;
+    b.woundColors.push(color.hex);
+    if (b.woundColors.length > 6) {
+      b.woundColors.shift();
+    }
+    state.woundCount += 1;
+    state.score += 100;
+    for (let k = 0; k < 10; k++) {
+      state.sparks.push({
+        type: "spark",
+        x: b.x + (Math.random() - 0.5) * 32,
+        y: b.y,
+        vx: (Math.random() - 0.5) * 180,
+        vy: -(40 + Math.random() * 140),
+        r: 2 + Math.random() * 2,
+        life: 0.45 + Math.random() * 0.3,
+      });
+    }
+  }
+
+  function respawnThread() {
+    const sideX = Math.random() < 0.5 ? 110 + Math.random() * 220 : W - 330 + Math.random() * 220;
+    const nextColor = THREAD_COLORS[Math.floor(Math.random() * THREAD_COLORS.length)];
+    state.threads.push({
+      x: sideX,
+      y: FLOOR_Y - 14,
+      color: nextColor,
+      bobPhase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  function findThreadAt(x, y) {
+    for (const t of state.threads) {
+      if (Math.hypot(x - t.x, y - t.y) < 28) {
+        return t;
+      }
+    }
+    return null;
+  }
+
   canvas.addEventListener("pointerdown", (e) => {
     if (state.mode !== "running") return;
-    state.dragging = true;
     const pt = pointerToCanvas(e);
+    state.mouse = pt;
+
+    const hit = findThreadAt(pt.x, pt.y);
+    if (hit) {
+      state.selectedThread = hit;
+      state.dragging = false;
+      return;
+    }
+
+    // If a thread is already selected, clicking the bobbin connects it
+    if (state.selectedThread && Math.hypot(pt.x - state.bobbin.x, pt.y - state.bobbin.y) < 52) {
+      const idx = state.threads.indexOf(state.selectedThread);
+      if (idx !== -1) state.threads.splice(idx, 1);
+      windThreadToBobbin(state.selectedThread.color);
+      respawnThread();
+      state.selectedThread = null;
+      return;
+    }
+
+    state.selectedThread = null;
+    state.dragging = true;
     state.bobbin.targetX = Math.max(MARGIN_X, Math.min(W - MARGIN_X, pt.x));
     state.bobbin.y = Math.max(state.bobbin.minY, Math.min(state.bobbin.maxY, pt.y));
   });
 
   window.addEventListener("pointermove", (e) => {
-    if (!state.dragging || state.mode !== "running") return;
     const pt = pointerToCanvas(e);
+    state.mouse = pt;
+    if (state.mode !== "running") return;
+
+    state.hoveredThread = findThreadAt(pt.x, pt.y);
+    canvas.style.cursor = state.selectedThread || state.hoveredThread ? "pointer" : state.dragging ? "grabbing" : "grab";
+
+    if (!state.dragging) return;
     state.bobbin.targetX = Math.max(MARGIN_X, Math.min(W - MARGIN_X, pt.x));
     state.bobbin.y = Math.max(state.bobbin.minY, Math.min(state.bobbin.maxY, pt.y));
   });
 
-  window.addEventListener("pointerup", () => {
+  window.addEventListener("pointerup", (e) => {
+    if (state.selectedThread && state.mode === "running") {
+      const pt = pointerToCanvas(e);
+      if (Math.hypot(pt.x - state.bobbin.x, pt.y - state.bobbin.y) < 58) {
+        const idx = state.threads.indexOf(state.selectedThread);
+        if (idx !== -1) state.threads.splice(idx, 1);
+        windThreadToBobbin(state.selectedThread.color);
+        respawnThread();
+        state.selectedThread = null;
+      }
+    }
     state.dragging = false;
   });
 
@@ -724,13 +804,24 @@
       ctx.translate(t.x, y);
 
       // Soft glow
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
-      glow.addColorStop(0, t.color.hex + "88");
+      const isSelected = state.selectedThread === t;
+      const isHovered = state.hoveredThread === t;
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, isSelected ? 30 : 22);
+      glow.addColorStop(0, t.color.hex + (isSelected ? "cc" : "88"));
       glow.addColorStop(1, t.color.hex + "00");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.arc(0, 0, isSelected ? 30 : 22, 0, Math.PI * 2);
       ctx.fill();
+
+      // Selection / hover reticle
+      if (isSelected || isHovered) {
+        ctx.strokeStyle = isSelected ? "#ffd166" : "rgba(255, 255, 255, 0.7)";
+        ctx.lineWidth = isSelected ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 18 + Math.sin(state.time * 8) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       // Spool flanges
       ctx.fillStyle = "#5c4f47";
@@ -751,6 +842,28 @@
         ctx.stroke();
       }
 
+      ctx.restore();
+    }
+
+    // Active mouse-selected thread connection line
+    if (state.selectedThread) {
+      const st = state.selectedThread;
+      ctx.save();
+      ctx.strokeStyle = st.color.hex;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(st.x, st.y);
+      ctx.lineTo(state.mouse.x, state.mouse.y);
+      ctx.stroke();
+
+      // Target ring around bobbin to show where to drop/connect
+      ctx.strokeStyle = "rgba(255, 209, 102, 0.75)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(state.bobbin.x, state.bobbin.y, 44 + Math.sin(state.time * 6) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
