@@ -8,6 +8,7 @@
   const overlayStartBtn = document.getElementById("overlayStartBtn");
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
+  const woundVal = document.getElementById("woundVal");
   const tempVal = document.getElementById("tempVal");
   const statusVal = document.getElementById("statusVal");
   const posReadout = document.getElementById("posReadout");
@@ -18,9 +19,17 @@
   const FLOOR_Y = 470;
   const MARGIN_X = 76;
 
+  const THREAD_COLORS = [
+    { name: "Copper", hex: "#ff8c2a" },
+    { name: "Cobalt", hex: "#3da5ff" },
+    { name: "Emerald", hex: "#38d39f" },
+    { name: "Crimson", hex: "#ff4d6d" },
+  ];
+
   const state = {
     mode: "ready", // "ready" | "running" | "paused"
     score: 0,
+    woundCount: 0,
     time: 0,
     bobbin: {
       x: W / 2,
@@ -35,6 +44,7 @@
       radius: 26,
       minY: 130,
       maxY: FLOOR_Y - 56,
+      woundColors: [],
     },
     player: {
       x: W / 2,
@@ -46,7 +56,9 @@
       facing: 1,
       onGround: true,
       walkPhase: 0,
+      carrying: null,
     },
+    threads: [],
     keys: new Set(),
     dragging: false,
     embers: [],
@@ -65,8 +77,19 @@
     }));
   }
 
+  function spawnThreads() {
+    const spots = [140, 290, 670, 820];
+    state.threads = spots.map((x, idx) => ({
+      x,
+      y: FLOOR_Y - 14,
+      color: THREAD_COLORS[idx % THREAD_COLORS.length],
+      bobPhase: Math.random() * Math.PI * 2,
+    }));
+  }
+
   function updateHUD() {
     scoreVal.textContent = String(state.score);
+    woundVal.textContent = String(state.woundCount);
     const heat = Math.round(
       760 + ((state.bobbin.y - state.bobbin.minY) / (state.bobbin.maxY - state.bobbin.minY)) * 420
     );
@@ -98,6 +121,7 @@
 
   function resetGame() {
     state.score = 0;
+    state.woundCount = 0;
     state.bobbin.x = W / 2;
     state.bobbin.y = 220;
     state.bobbin.targetX = W / 2;
@@ -107,6 +131,7 @@
     state.bobbin.angularVel = 0;
     state.bobbin.spin = 0;
     state.bobbin.dripTimer = 0.6;
+    state.bobbin.woundColors = [];
     state.player.x = W / 2;
     state.player.y = FLOOR_Y - state.player.h / 2;
     state.player.vx = 0;
@@ -114,7 +139,9 @@
     state.player.facing = 1;
     state.player.onGround = true;
     state.player.walkPhase = 0;
+    state.player.carrying = null;
     state.sparks = [];
+    spawnThreads();
     seedEmbers();
     setMode("ready");
   }
@@ -227,6 +254,47 @@
       p.y = groundY;
       p.vy = 0;
       p.onGround = true;
+    }
+
+    // Pick up a coloured thread spool on contact
+    if (!p.carrying) {
+      for (let i = state.threads.length - 1; i >= 0; i--) {
+        const t = state.threads[i];
+        if (Math.abs(p.x - t.x) < 26 && Math.abs(p.y - t.y) < 36) {
+          p.carrying = t.color;
+          state.threads.splice(i, 1);
+          // Respawn a replacement spool at a random side position
+          const sideX = Math.random() < 0.5 ? 110 + Math.random() * 220 : W - 330 + Math.random() * 220;
+          const nextColor = THREAD_COLORS[Math.floor(Math.random() * THREAD_COLORS.length)];
+          state.threads.push({
+            x: sideX,
+            y: FLOOR_Y - 14,
+            color: nextColor,
+            bobPhase: Math.random() * Math.PI * 2,
+          });
+          break;
+        }
+      }
+    } else if (Math.abs(p.x - b.x) < 48) {
+      // Wind the carried thread onto the bobbin when standing beneath it
+      b.woundColors.push(p.carrying.hex);
+      if (b.woundColors.length > 6) {
+        b.woundColors.shift();
+      }
+      state.woundCount += 1;
+      state.score += 100;
+      p.carrying = null;
+      for (let k = 0; k < 10; k++) {
+        state.sparks.push({
+          type: "spark",
+          x: b.x + (Math.random() - 0.5) * 32,
+          y: b.y,
+          vx: (Math.random() - 0.5) * 180,
+          vy: -(40 + Math.random() * 140),
+          r: 2 + Math.random() * 2,
+          life: 0.45 + Math.random() * 0.3,
+        });
+      }
     }
 
     // Crucible bobbin smoothly follows its target X (from mouse drag)
@@ -518,6 +586,17 @@
       ctx.lineTo(24, cy - 1);
       ctx.stroke();
     }
+
+    // Coloured threads wound by the player
+    b.woundColors.forEach((hex, idx) => {
+      const ty = -10 + idx * 5.5;
+      ctx.strokeStyle = hex;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-24, ty);
+      ctx.lineTo(24, ty);
+      ctx.stroke();
+    });
     ctx.restore();
 
     // Bottom flange with rotating rivet indicator
@@ -637,10 +716,65 @@
     ctx.restore();
   }
 
+  function drawThreads() {
+    for (const t of state.threads) {
+      const hover = Math.sin(state.time * 3 + t.bobPhase) * 3;
+      const y = t.y + hover;
+      ctx.save();
+      ctx.translate(t.x, y);
+
+      // Soft glow
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+      glow.addColorStop(0, t.color.hex + "88");
+      glow.addColorStop(1, t.color.hex + "00");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Spool flanges
+      ctx.fillStyle = "#5c4f47";
+      ctx.fillRect(-10, -10, 20, 4);
+      ctx.fillRect(-10, 6, 20, 4);
+
+      // Coloured thread core
+      ctx.fillStyle = t.color.hex;
+      ctx.fillRect(-8, -6, 16, 12);
+
+      // Thread highlight lines
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.lineWidth = 1;
+      for (const ty of [-3, 0, 3]) {
+        ctx.beginPath();
+        ctx.moveTo(-8, ty);
+        ctx.lineTo(8, ty);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // Trailing thread line from player to bobbin when carrying
+    const p = state.player;
+    if (p.carrying) {
+      ctx.save();
+      ctx.strokeStyle = p.carrying.hex;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 6);
+      ctx.quadraticCurveTo((p.x + state.bobbin.x) / 2, p.y - 60, state.bobbin.x, state.bobbin.y + 10);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, W, H);
     drawFoundryBackground();
     drawCrucibleBobbin();
+    drawThreads();
     drawSlagSparks();
     drawPlayer();
     drawEmbers();
