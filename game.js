@@ -48,8 +48,10 @@
     mirrorAngleDeg: 0,
     mirrorDisplayDeg: 0,
     switchOn: false,
+    switchCenterOn: false,
     switchRightOn: false,
     switchPos: { x: 96, y: FLOOR_Y - 18 },
+    switchCenterPos: { x: W / 2, y: FLOOR_Y - 18 },
     switchRightPos: { x: W - 96, y: FLOOR_Y - 18 },
     mirrors: [
       { x: 200, y: 175, angleDeg: 0, displayDeg: 0, bank: "left" },
@@ -233,6 +235,7 @@
     state.mirrorAngleDeg = 0;
     state.mirrorDisplayDeg = 0;
     state.switchOn = false;
+    state.switchCenterOn = false;
     state.switchRightOn = false;
     for (const m of state.mirrors) {
       m.angleDeg = 0;
@@ -279,13 +282,15 @@
   function toggleMirrorSwitch(bank = "left") {
     if (bank === "left") {
       state.switchOn = !state.switchOn;
+    } else if (bank === "center") {
+      state.switchCenterOn = !state.switchCenterOn;
     } else {
       state.switchRightOn = !state.switchRightOn;
     }
     state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
     state.mirrorRotations += 1;
     for (const m of state.mirrors) {
-      if (m.bank === bank) {
+      if (bank === "center" || m.bank === bank) {
         m.angleDeg = (m.angleDeg + 45) % 360;
         for (let k = 0; k < 6; k++) {
           state.sparks.push({
@@ -322,6 +327,8 @@
     if (code === "KeyE" && state.mode === "running") {
       if (Math.abs(state.player.x - state.switchPos.x) < 60) {
         toggleMirrorSwitch("left");
+      } else if (Math.abs(state.player.x - state.switchCenterPos.x) < 60) {
+        toggleMirrorSwitch("center");
       } else if (Math.abs(state.player.x - state.switchRightPos.x) < 60) {
         toggleMirrorSwitch("right");
       }
@@ -490,9 +497,13 @@
     const pt = pointerToCanvas(e);
     state.mouse = pt;
 
-    // Click either foundry switch to rotate its mirror bank by 45 degrees
+    // Click any foundry switch to rotate its mirror bank by 45 degrees
     if (Math.hypot(pt.x - state.switchPos.x, pt.y - state.switchPos.y) < 34) {
       toggleMirrorSwitch("left");
+      return;
+    }
+    if (Math.hypot(pt.x - state.switchCenterPos.x, pt.y - state.switchCenterPos.y) < 34) {
+      toggleMirrorSwitch("center");
       return;
     }
     if (Math.hypot(pt.x - state.switchRightPos.x, pt.y - state.switchRightPos.y) < 34) {
@@ -1637,10 +1648,11 @@
       ctx.restore();
     }
 
-    // Draw both interactive lever switches (left & right mirror banks)
+    // Draw all 3 interactive lever switches (left, center/all, right mirror banks)
     const switches = [
-      { pos: state.switchPos, on: state.switchOn, label: `L-MIRRORS ${state.mirrors[0].angleDeg}°` },
-      { pos: state.switchRightPos, on: state.switchRightOn, label: `R-MIRRORS ${state.mirrors[2].angleDeg}°` },
+      { pos: state.switchPos, on: state.switchOn, label: `L-BANK ${state.mirrors[0].angleDeg}°` },
+      { pos: state.switchCenterPos, on: state.switchCenterOn, label: `ALL ${state.mirrorAngleDeg}°` },
+      { pos: state.switchRightPos, on: state.switchRightOn, label: `R-BANK ${state.mirrors[2].angleDeg}°` },
     ];
 
     for (const item of switches) {
