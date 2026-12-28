@@ -1,0 +1,433 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const startBtn = document.getElementById("startBtn");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const overlayStartBtn = document.getElementById("overlayStartBtn");
+  const overlay = document.getElementById("overlay");
+  const scoreVal = document.getElementById("scoreVal");
+  const tempVal = document.getElementById("tempVal");
+  const statusVal = document.getElementById("statusVal");
+  const posReadout = document.getElementById("posReadout");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const GANTRY_Y = 74;
+  const FLOOR_Y = 470;
+  const MARGIN_X = 76;
+
+  const state = {
+    mode: "ready", // "ready" | "running" | "paused"
+    score: 0,
+    time: 0,
+    bobbin: {
+      x: W / 2,
+      y: 220,
+      targetX: W / 2,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      angularVel: 0,
+      radius: 26,
+      minY: 130,
+      maxY: FLOOR_Y - 56,
+    },
+    keys: new Set(),
+    dragging: false,
+    embers: [],
+    sparks: [],
+  };
+
+  function seedEmbers() {
+    state.embers = Array.from({ length: 42 }, () => ({
+      x: Math.random() * W,
+      y: FLOOR_Y - Math.random() * (FLOOR_Y - 40),
+      r: 1 + Math.random() * 2.4,
+      vy: 18 + Math.random() * 44,
+      vx: (Math.random() - 0.5) * 18,
+      alpha: 0.35 + Math.random() * 0.6,
+      phase: Math.random() * Math.PI * 2,
+    }));
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = String(state.score);
+    const heat = Math.round(
+      760 + ((state.bobbin.y - state.bobbin.minY) / (state.bobbin.maxY - state.bobbin.minY)) * 420
+    );
+    tempVal.textContent = `${heat}°C`;
+    statusVal.textContent = state.mode.toUpperCase();
+    posReadout.textContent = `X: ${Math.round(state.bobbin.x)} · Y: ${Math.round(state.bobbin.y)}`;
+  }
+
+  function setMode(nextMode) {
+    state.mode = nextMode;
+    if (nextMode === "running") {
+      overlay.classList.add("hidden");
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+      pauseBtn.textContent = "Pause";
+    } else if (nextMode === "paused") {
+      overlay.classList.add("hidden");
+      startBtn.disabled = true;
+      pauseBtn.disabled = false;
+      pauseBtn.textContent = "Resume";
+    } else {
+      overlay.classList.remove("hidden");
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = "Pause";
+    }
+    updateHUD();
+  }
+
+  function resetGame() {
+    state.score = 0;
+    state.bobbin.x = W / 2;
+    state.bobbin.y = 220;
+    state.bobbin.targetX = W / 2;
+    state.bobbin.vx = 0;
+    state.bobbin.vy = 0;
+    state.bobbin.angle = 0;
+    state.bobbin.angularVel = 0;
+    state.sparks = [];
+    seedEmbers();
+    setMode("ready");
+  }
+
+  // Input handlers
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(code)) {
+      e.preventDefault();
+    }
+    if (code === "Space" && state.mode !== "ready") {
+      setMode(state.mode === "running" ? "paused" : "running");
+      return;
+    }
+    state.keys.add(code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    state.keys.delete(e.code);
+  });
+
+  function pointerToCanvas(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * W,
+      y: ((e.clientY - rect.top) / rect.height) * H,
+    };
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (state.mode !== "running") return;
+    state.dragging = true;
+    const pt = pointerToCanvas(e);
+    state.bobbin.targetX = Math.max(MARGIN_X, Math.min(W - MARGIN_X, pt.x));
+    state.bobbin.y = Math.max(state.bobbin.minY, Math.min(state.bobbin.maxY, pt.y));
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!state.dragging || state.mode !== "running") return;
+    const pt = pointerToCanvas(e);
+    state.bobbin.targetX = Math.max(MARGIN_X, Math.min(W - MARGIN_X, pt.x));
+    state.bobbin.y = Math.max(state.bobbin.minY, Math.min(state.bobbin.maxY, pt.y));
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.dragging = false;
+  });
+
+  startBtn.addEventListener("click", () => setMode("running"));
+  overlayStartBtn.addEventListener("click", () => setMode("running"));
+  pauseBtn.addEventListener("click", () => {
+    if (state.mode === "running") setMode("paused");
+    else if (state.mode === "paused") setMode("running");
+  });
+  resetBtn.addEventListener("click", resetGame);
+
+  // Simulation update
+  function update(dt) {
+    state.time += dt;
+
+    // Ambient embers always rise for a living foundry background
+    for (const ember of state.embers) {
+      ember.y -= ember.vy * dt;
+      ember.x += (ember.vx + Math.sin(state.time * 2 + ember.phase) * 14) * dt;
+      if (ember.y < 10) {
+        ember.y = FLOOR_Y - 4;
+        ember.x = Math.random() * W;
+      }
+      if (ember.x < 0) ember.x = W;
+      if (ember.x > W) ember.x = 0;
+    }
+
+    if (state.mode !== "running") return;
+
+    const b = state.bobbin;
+    const moveSpeed = 300;
+    const liftSpeed = 230;
+
+    let dirX = 0;
+    let dirY = 0;
+    if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) dirX -= 1;
+    if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) dirX += 1;
+    if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) dirY -= 1;
+    if (state.keys.has("ArrowDown") || state.keys.has("KeyS")) dirY += 1;
+
+    if (dirX !== 0) {
+      b.targetX = Math.max(MARGIN_X, Math.min(W - MARGIN_X, b.targetX + dirX * moveSpeed * dt));
+    }
+
+    const prevX = b.x;
+    b.x += (b.targetX - b.x) * Math.min(1, dt * 10);
+    b.vx = (b.x - prevX) / Math.max(dt, 0.001);
+
+    if (dirY !== 0) {
+      b.y = Math.max(b.minY, Math.min(b.maxY, b.y + dirY * liftSpeed * dt));
+    }
+
+    // Subtle pendulum sway when trolley accelerates
+    const spring = -18 * b.angle - 3.2 * b.angularVel;
+    const drive = -b.vx * 0.006;
+    b.angularVel += (spring + drive) * dt;
+    b.angle += b.angularVel * dt;
+
+    updateHUD();
+  }
+
+  // Drawing helpers
+  function drawFoundryBackground() {
+    // Base wall gradient
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, FLOOR_Y);
+    wallGrad.addColorStop(0, "#14100f");
+    wallGrad.addColorStop(0.55, "#231a16");
+    wallGrad.addColorStop(1, "#331e14");
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, W, FLOOR_Y);
+
+    // Subtle industrial brickwork lines
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.lineWidth = 1;
+    const brickH = 26;
+    const brickW = 64;
+    for (let y = 0; y < FLOOR_Y; y += brickH) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+      const offset = (y / brickH) % 2 === 0 ? 0 : brickW / 2;
+      for (let x = offset; x < W; x += brickW) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + brickH);
+        ctx.stroke();
+      }
+    }
+
+    // Glowing furnace arch in center background
+    const pulse = 0.9 + Math.sin(state.time * 2.6) * 0.1;
+    const glow = ctx.createRadialGradient(W / 2, FLOOR_Y - 110, 20, W / 2, FLOOR_Y - 110, 270);
+    glow.addColorStop(0, `rgba(255, 190, 80, ${0.42 * pulse})`);
+    glow.addColorStop(0.45, `rgba(255, 92, 20, ${0.22 * pulse})`);
+    glow.addColorStop(1, "rgba(255, 60, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 60, W, FLOOR_Y - 60);
+
+    // Furnace stone frame
+    ctx.fillStyle = "#1b1512";
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 150, FLOOR_Y);
+    ctx.lineTo(W / 2 - 150, 260);
+    ctx.arc(W / 2, 260, 150, Math.PI, 0);
+    ctx.lineTo(W / 2 + 150, FLOOR_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner molten mouth
+    const fireGrad = ctx.createLinearGradient(0, 200, 0, FLOOR_Y);
+    fireGrad.addColorStop(0, "#5a1a05");
+    fireGrad.addColorStop(0.55, "#d8430c");
+    fireGrad.addColorStop(1, "#ffbf47");
+    ctx.fillStyle = fireGrad;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 112, FLOOR_Y);
+    ctx.lineTo(W / 2 - 112, 265);
+    ctx.arc(W / 2, 265, 112, Math.PI, 0);
+    ctx.lineTo(W / 2 + 112, FLOOR_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    // Vertical steel columns
+    const columns = [90, 290, 670, 870];
+    for (const cx of columns) {
+      const colGrad = ctx.createLinearGradient(cx - 18, 0, cx + 18, 0);
+      colGrad.addColorStop(0, "#120f0e");
+      colGrad.addColorStop(0.4, "#2d2623");
+      colGrad.addColorStop(1, "#100d0c");
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(cx - 18, 0, 36, FLOOR_Y);
+    }
+
+    // Hanging background chains
+    ctx.strokeStyle = "#3a302b";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([7, 5]);
+    for (const chX of [190, 770]) {
+      ctx.beginPath();
+      ctx.moveTo(chX, GANTRY_Y);
+      ctx.lineTo(chX, 250 + Math.sin(state.time + chX) * 6);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Overhead I-beam gantry
+    ctx.fillStyle = "#26201d";
+    ctx.fillRect(0, GANTRY_Y - 22, W, 12);
+    ctx.fillStyle = "#3b322d";
+    ctx.fillRect(0, GANTRY_Y - 10, W, 20);
+    ctx.fillStyle = "#191412";
+    ctx.fillRect(0, GANTRY_Y + 10, W, 8);
+
+    // Rivets on gantry
+    ctx.fillStyle = "#5c4f47";
+    for (let rx = 24; rx < W; rx += 48) {
+      ctx.beginPath();
+      ctx.arc(rx, GANTRY_Y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Foundry floor & molten channel
+    ctx.fillStyle = "#1a1513";
+    ctx.fillRect(0, FLOOR_Y, W, H - FLOOR_Y);
+
+    const lavaGrad = ctx.createLinearGradient(0, FLOOR_Y + 8, 0, H - 14);
+    lavaGrad.addColorStop(0, "#ff9d2e");
+    lavaGrad.addColorStop(0.5, "#ff4d0d");
+    lavaGrad.addColorStop(1, "#8f1d00");
+    ctx.fillStyle = lavaGrad;
+    ctx.fillRect(0, FLOOR_Y + 10, W, 38);
+
+    // Shimmering molten streaks
+    ctx.fillStyle = "rgba(255, 232, 130, 0.45)";
+    for (let i = 0; i < 6; i++) {
+      const sx = ((i * 190 + state.time * 42) % (W + 120)) - 60;
+      ctx.fillRect(sx, FLOOR_Y + 18 + (i % 2) * 12, 74, 4);
+    }
+
+    // Floor lip
+    ctx.fillStyle = "#2e2622";
+    ctx.fillRect(0, FLOOR_Y, W, 10);
+    ctx.fillStyle = "#14100f";
+    ctx.fillRect(0, FLOOR_Y + 48, W, H - (FLOOR_Y + 48));
+  }
+
+  function drawEmbers() {
+    for (const ember of state.embers) {
+      ctx.fillStyle = `rgba(255, ${150 + Math.floor(ember.alpha * 90)}, 60, ${ember.alpha})`;
+      ctx.beginPath();
+      ctx.arc(ember.x, ember.y, ember.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawCrucibleBobbin() {
+    const b = state.bobbin;
+
+    // Gantry trolley
+    ctx.fillStyle = "#473c35";
+    ctx.fillRect(b.x - 28, GANTRY_Y - 18, 56, 30);
+    ctx.fillStyle = "#ff9d2e";
+    ctx.fillRect(b.x - 6, GANTRY_Y - 12, 12, 6);
+
+    // Wheels
+    ctx.fillStyle = "#1b1614";
+    for (const wx of [b.x - 18, b.x + 18]) {
+      ctx.beginPath();
+      ctx.arc(wx, GANTRY_Y + 10, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Cable & bobbin with pendulum rotation
+    ctx.save();
+    ctx.translate(b.x, GANTRY_Y + 12);
+    ctx.rotate(b.angle);
+
+    const cableLen = b.y - (GANTRY_Y + 12);
+    ctx.strokeStyle = "#8a7a6e";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, cableLen);
+    ctx.stroke();
+
+    // Crucible Bobbin body
+    ctx.translate(0, cableLen);
+
+    // Warm rim glow from below
+    const rim = ctx.createRadialGradient(0, 12, 8, 0, 12, 54);
+    rim.addColorStop(0, "rgba(255, 130, 30, 0.38)");
+    rim.addColorStop(1, "rgba(255, 130, 30, 0)");
+    ctx.fillStyle = rim;
+    ctx.beginPath();
+    ctx.arc(0, 12, 54, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top flange
+    ctx.fillStyle = "#52463e";
+    ctx.fillRect(-30, -24, 60, 10);
+
+    // Tapered crucible drum / bobbin core
+    const bodyGrad = ctx.createLinearGradient(-24, 0, 24, 0);
+    bodyGrad.addColorStop(0, "#241e1b");
+    bodyGrad.addColorStop(0.35, "#6b5a4e");
+    bodyGrad.addColorStop(0.65, "#3a302b");
+    bodyGrad.addColorStop(1, "#1c1614");
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(-24, -14);
+    ctx.lineTo(24, -14);
+    ctx.lineTo(18, 22);
+    ctx.lineTo(-18, 22);
+    ctx.closePath();
+    ctx.fill();
+
+    // Molten coil bands
+    ctx.strokeStyle = "#ff8c2a";
+    ctx.lineWidth = 3;
+    for (const cy of [-4, 4, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(-21 + (cy + 14) * 0.14, cy);
+      ctx.lineTo(21 - (cy + 14) * 0.14, cy);
+      ctx.stroke();
+    }
+
+    // Bottom flange
+    ctx.fillStyle = "#463b34";
+    ctx.fillRect(-26, 22, 52, 9);
+
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, W, H);
+    drawFoundryBackground();
+    drawCrucibleBobbin();
+    drawEmbers();
+  }
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  resetGame();
+  requestAnimationFrame(loop);
+})();
