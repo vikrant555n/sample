@@ -34,6 +34,17 @@
       minY: 130,
       maxY: FLOOR_Y - 56,
     },
+    player: {
+      x: W / 2,
+      y: FLOOR_Y - 24,
+      vx: 0,
+      vy: 0,
+      w: 28,
+      h: 48,
+      facing: 1,
+      onGround: true,
+      walkPhase: 0,
+    },
     keys: new Set(),
     dragging: false,
     embers: [],
@@ -59,7 +70,7 @@
     );
     tempVal.textContent = `${heat}°C`;
     statusVal.textContent = state.mode.toUpperCase();
-    posReadout.textContent = `X: ${Math.round(state.bobbin.x)} · Y: ${Math.round(state.bobbin.y)}`;
+    posReadout.textContent = `Player X: ${Math.round(state.player.x)} · Y: ${Math.round(state.player.y)}`;
   }
 
   function setMode(nextMode) {
@@ -92,6 +103,13 @@
     state.bobbin.vy = 0;
     state.bobbin.angle = 0;
     state.bobbin.angularVel = 0;
+    state.player.x = W / 2;
+    state.player.y = FLOOR_Y - state.player.h / 2;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.facing = 1;
+    state.player.onGround = true;
+    state.player.walkPhase = 0;
     state.sparks = [];
     seedEmbers();
     setMode("ready");
@@ -103,7 +121,7 @@
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(code)) {
       e.preventDefault();
     }
-    if (code === "Space" && state.mode !== "ready") {
+    if (code === "KeyP" && state.mode !== "ready") {
       setMode(state.mode === "running" ? "paused" : "running");
       return;
     }
@@ -168,27 +186,49 @@
     if (state.mode !== "running") return;
 
     const b = state.bobbin;
-    const moveSpeed = 300;
-    const liftSpeed = 230;
+    const p = state.player;
+    const playerSpeed = 270;
+    const jumpVelocity = -440;
+    const gravity = 1150;
 
-    let dirX = 0;
-    let dirY = 0;
-    if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) dirX -= 1;
-    if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) dirX += 1;
-    if (state.keys.has("ArrowUp") || state.keys.has("KeyW")) dirY -= 1;
-    if (state.keys.has("ArrowDown") || state.keys.has("KeyS")) dirY += 1;
+    // Player horizontal movement
+    let moveX = 0;
+    if (state.keys.has("ArrowLeft") || state.keys.has("KeyA")) moveX -= 1;
+    if (state.keys.has("ArrowRight") || state.keys.has("KeyD")) moveX += 1;
 
-    if (dirX !== 0) {
-      b.targetX = Math.max(MARGIN_X, Math.min(W - MARGIN_X, b.targetX + dirX * moveSpeed * dt));
+    p.vx = moveX * playerSpeed;
+    p.x += p.vx * dt;
+    p.x = Math.max(32, Math.min(W - 32, p.x));
+
+    if (moveX !== 0) {
+      p.facing = moveX;
+      if (p.onGround) {
+        p.walkPhase += dt * 12;
+      }
     }
 
+    // Player jump & gravity
+    const jumpPressed =
+      state.keys.has("ArrowUp") || state.keys.has("KeyW") || state.keys.has("Space");
+    if (jumpPressed && p.onGround) {
+      p.vy = jumpVelocity;
+      p.onGround = false;
+    }
+
+    p.vy += gravity * dt;
+    p.y += p.vy * dt;
+
+    const groundY = FLOOR_Y - p.h / 2;
+    if (p.y >= groundY) {
+      p.y = groundY;
+      p.vy = 0;
+      p.onGround = true;
+    }
+
+    // Crucible bobbin smoothly follows its target X (from mouse drag)
     const prevX = b.x;
     b.x += (b.targetX - b.x) * Math.min(1, dt * 10);
     b.vx = (b.x - prevX) / Math.max(dt, 0.001);
-
-    if (dirY !== 0) {
-      b.y = Math.max(b.minY, Math.min(b.maxY, b.y + dirY * liftSpeed * dt));
-    }
 
     // Subtle pendulum sway when trolley accelerates
     const spring = -18 * b.angle - 3.2 * b.angularVel;
@@ -412,10 +452,96 @@
     ctx.restore();
   }
 
+  function drawPlayer() {
+    const p = state.player;
+    const isMoving = Math.abs(p.vx) > 5 && p.onGround;
+    const legSwing = isMoving ? Math.sin(p.walkPhase) * 8 : 0;
+    const bob = isMoving ? Math.abs(Math.cos(p.walkPhase)) * 2.5 : Math.sin(state.time * 3) * 1;
+
+    ctx.save();
+    ctx.translate(p.x, p.y - bob);
+
+    // Shadow on catwalk
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    ctx.beginPath();
+    const shadowScale = p.onGround ? 1 : 0.65;
+    ctx.ellipse(0, FLOOR_Y - (p.y - bob), 16 * shadowScale, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.scale(p.facing, 1);
+
+    // Legs & heavy boots
+    ctx.strokeStyle = "#2b2420";
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+    ctx.moveTo(-5, 6);
+    ctx.lineTo(-5 - legSwing, 20);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(5, 6);
+    ctx.lineTo(5 + legSwing, 20);
+    ctx.stroke();
+
+    ctx.fillStyle = "#161210";
+    ctx.fillRect(-9 - legSwing, 18, 10, 6);
+    ctx.fillRect(1 + legSwing, 18, 10, 6);
+
+    // Torso / foundry leather apron
+    ctx.fillStyle = "#7a4424";
+    ctx.beginPath();
+    ctx.roundRect(-11, -12, 22, 22, 4);
+    ctx.fill();
+
+    ctx.fillStyle = "#4d2a16";
+    ctx.fillRect(-8, -6, 16, 16);
+
+    // Belt buckle
+    ctx.fillStyle = "#d9a043";
+    ctx.fillRect(-4, 2, 8, 3);
+
+    // Swinging arm & glove
+    ctx.strokeStyle = "#5c341d";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(8, -7);
+    ctx.lineTo(13 - legSwing * 0.5, 4);
+    ctx.stroke();
+
+    // Head
+    ctx.fillStyle = "#d9b091";
+    ctx.beginPath();
+    ctx.arc(0, -19, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hard hat / foundry helmet
+    ctx.fillStyle = "#e09f24";
+    ctx.beginPath();
+    ctx.arc(0, -21, 9.5, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(-10, -22, 22, 3);
+
+    // Protective visor
+    ctx.fillStyle = "#26201c";
+    ctx.fillRect(2, -20, 7, 4);
+
+    // Warm rim highlight from molten floor
+    ctx.strokeStyle = "rgba(255, 160, 60, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, -21, 9.5, -Math.PI * 0.8, -Math.PI * 0.15);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, W, H);
     drawFoundryBackground();
     drawCrucibleBobbin();
+    drawPlayer();
     drawEmbers();
   }
 
