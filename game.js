@@ -130,10 +130,15 @@
   }
 
   function generateSeamPattern() {
-    const length = state.level >= 2 ? 5 : 4;
-    state.seamPattern = Array.from({ length }, () => {
-      return THREAD_COLORS[Math.floor(Math.random() * THREAD_COLORS.length)];
-    });
+    const length = state.level >= 2 ? 6 : 4;
+    const pool = [...THREAD_COLORS];
+    state.seamPattern = [];
+    for (let i = 0; i < length; i++) {
+      // Avoid repeating the exact same colour back-to-back on complex patterns
+      const prev = state.seamPattern[i - 1];
+      const candidates = state.level >= 2 && prev ? pool.filter((c) => c.hex !== prev.hex) : pool;
+      state.seamPattern.push(candidates[Math.floor(Math.random() * candidates.length)]);
+    }
     state.seamProgress = 0;
   }
 
@@ -1416,7 +1421,8 @@
   function drawSeamPattern() {
     const count = state.seamPattern.length;
     if (!count) return;
-    const panelW = 290;
+    const step = count >= 6 ? 42 : 50;
+    const panelW = 112 + (count - 1) * step + 30;
     const panelH = 52;
     const px = (W - panelW) / 2;
     const py = GANTRY_Y + 18;
@@ -1424,7 +1430,7 @@
     ctx.save();
     // Panel backing
     ctx.fillStyle = "rgba(22, 17, 15, 0.88)";
-    ctx.strokeStyle = state.seamFlash > 0 ? "#ffd166" : "#5c4f47";
+    ctx.strokeStyle = state.seamFlash > 0 ? "#ffd166" : state.level >= 2 ? "#ff6b35" : "#5c4f47";
     ctx.lineWidth = state.seamFlash > 0 ? 3 : 1.5;
     ctx.beginPath();
     ctx.roundRect(px, py, panelW, panelH, 8);
@@ -1436,12 +1442,11 @@
     ctx.font = "bold 10px 'Segoe UI', sans-serif";
     ctx.textAlign = "left";
     ctx.fillText(`SEAM #${state.seamLevel}`, px + 14, py + 22);
-    ctx.fillStyle = "#8a7a6e";
-    ctx.fillText(`${state.seamProgress}/${count}`, px + 14, py + 38);
+    ctx.fillStyle = state.level >= 2 ? "#ff9d2e" : "#8a7a6e";
+    ctx.fillText(`${state.seamProgress}/${count} · ${state.level >= 2 ? "COMPLEX" : "SIMPLE"}`, px + 14, py + 38);
 
     // Connecting stitch line
-    const startX = px + 96;
-    const step = 50;
+    const startX = px + 112;
     const cy = py + panelH / 2;
     ctx.strokeStyle = "#463b34";
     ctx.lineWidth = 3;
