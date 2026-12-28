@@ -42,6 +42,14 @@
     slagObstacles: [],
     spoolMax: 12,
     spoolRemaining: 12,
+    mirrorAngleDeg: 0,
+    mirrorDisplayDeg: 0,
+    switchOn: false,
+    switchPos: { x: 96, y: FLOOR_Y - 18 },
+    mirrors: [
+      { x: 290, y: 205 },
+      { x: 670, y: 205 },
+    ],
     seamLevel: 1,
     seamPattern: [],
     seamProgress: 0,
@@ -179,6 +187,9 @@
     state.invulnTimer = 0;
     state.slagSpawnTimer = 1.8;
     state.slagObstacles = [];
+    state.mirrorAngleDeg = 0;
+    state.mirrorDisplayDeg = 0;
+    state.switchOn = false;
     state.spoolRemaining = state.spoolMax;
     state.seamLevel = 1;
     state.seamFlash = 0;
@@ -207,6 +218,24 @@
     setMode("ready");
   }
 
+  function toggleMirrorSwitch() {
+    state.switchOn = !state.switchOn;
+    state.mirrorAngleDeg = (state.mirrorAngleDeg + 45) % 360;
+    for (const m of state.mirrors) {
+      for (let k = 0; k < 6; k++) {
+        state.sparks.push({
+          type: "spark",
+          x: m.x,
+          y: m.y,
+          vx: (Math.random() - 0.5) * 140,
+          vy: (Math.random() - 0.5) * 140,
+          r: 1.8 + Math.random() * 1.5,
+          life: 0.35 + Math.random() * 0.2,
+        });
+      }
+    }
+  }
+
   // Input handlers
   window.addEventListener("keydown", (e) => {
     const code = e.code;
@@ -216,6 +245,11 @@
     if (code === "KeyP" && state.mode !== "ready") {
       setMode(state.mode === "running" ? "paused" : "running");
       return;
+    }
+    if (code === "KeyE" && state.mode === "running") {
+      if (Math.abs(state.player.x - state.switchPos.x) < 60) {
+        toggleMirrorSwitch();
+      }
     }
     state.keys.add(code);
   });
@@ -297,6 +331,11 @@
       state.seamFlash = Math.max(0, state.seamFlash - dt);
     }
 
+    // Smoothly interpolate mirror panel rotation toward target 45° increment
+    const diff = state.mirrorAngleDeg - state.mirrorDisplayDeg;
+    const wrappedDiff = ((diff + 540) % 360) - 180;
+    state.mirrorDisplayDeg += wrappedDiff * Math.min(1, dt * 10);
+
     if (state.mode !== "running") return;
 
     if (state.invulnTimer > 0) {
@@ -353,6 +392,12 @@
     const pt = pointerToCanvas(e);
     state.mouse = pt;
 
+    // Click the foundry switch to rotate mirror panels by 45 degrees
+    if (Math.hypot(pt.x - state.switchPos.x, pt.y - state.switchPos.y) < 34) {
+      toggleMirrorSwitch();
+      return;
+    }
+
     const hit = findThreadAt(pt.x, pt.y);
     if (hit) {
       state.selectedThread = hit;
@@ -382,6 +427,11 @@
     if (state.seamFlash > 0) {
       state.seamFlash = Math.max(0, state.seamFlash - dt);
     }
+
+    // Smoothly interpolate mirror panel rotation toward target 45° increment
+    const diff = state.mirrorAngleDeg - state.mirrorDisplayDeg;
+    const wrappedDiff = ((diff + 540) % 360) - 180;
+    state.mirrorDisplayDeg += wrappedDiff * Math.min(1, dt * 10);
 
     if (state.mode !== "running") return;
 
@@ -491,6 +541,11 @@
     if (state.seamFlash > 0) {
       state.seamFlash = Math.max(0, state.seamFlash - dt);
     }
+
+    // Smoothly interpolate mirror panel rotation toward target 45° increment
+    const diff = state.mirrorAngleDeg - state.mirrorDisplayDeg;
+    const wrappedDiff = ((diff + 540) % 360) - 180;
+    state.mirrorDisplayDeg += wrappedDiff * Math.min(1, dt * 10);
 
     if (state.mode !== "running") return;
 
@@ -1326,9 +1381,97 @@
     ctx.restore();
   }
 
+  function drawMirrorsAndSwitch() {
+    const rad = (state.mirrorDisplayDeg * Math.PI) / 180;
+
+    // Draw angled mirror panels on the steel columns
+    for (const m of state.mirrors) {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+
+      // Subtle reflected light ray
+      ctx.save();
+      ctx.rotate(rad);
+      const rayGrad = ctx.createLinearGradient(0, -68, 0, 68);
+      rayGrad.addColorStop(0, "rgba(130, 225, 255, 0)");
+      rayGrad.addColorStop(0.5, "rgba(130, 225, 255, 0.25)");
+      rayGrad.addColorStop(1, "rgba(130, 225, 255, 0)");
+      ctx.strokeStyle = rayGrad;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, -64);
+      ctx.lineTo(0, 64);
+      ctx.stroke();
+
+      // Steel backing frame
+      ctx.fillStyle = "#3a302b";
+      ctx.fillRect(-34, -8, 68, 16);
+
+      // Reflective mirror surface
+      const glassGrad = ctx.createLinearGradient(-30, -4, 30, 4);
+      glassGrad.addColorStop(0, "#4ea8de");
+      glassGrad.addColorStop(0.45, "#e0f7ff");
+      glassGrad.addColorStop(1, "#2a6f97");
+      ctx.fillStyle = glassGrad;
+      ctx.fillRect(-30, -5, 60, 10);
+      ctx.restore();
+
+      // Center pivot bolt
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // Draw interactive lever switch on the catwalk
+    const sw = state.switchPos;
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+
+    // Base pedestal
+    ctx.fillStyle = "#3a302b";
+    ctx.fillRect(-16, 4, 32, 14);
+    ctx.fillStyle = "#1b1614";
+    ctx.fillRect(-12, 8, 24, 6);
+
+    // Lever arm
+    ctx.save();
+    ctx.translate(0, 6);
+    ctx.rotate(state.switchOn ? 0.55 : -0.55);
+    ctx.strokeStyle = "#8a7a6e";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -24);
+    ctx.stroke();
+
+    // Glowing handle knob
+    ctx.fillStyle = state.switchOn ? "#38d39f" : "#ff8c2a";
+    ctx.beginPath();
+    ctx.arc(0, -26, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Angle readout label
+    ctx.fillStyle = "#e6dad0";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`MIRROR ${state.mirrorAngleDeg}°`, 0, -34);
+
+    if (Math.abs(state.player.x - sw.x) < 60) {
+      ctx.fillStyle = "#ffd166";
+      ctx.fillText("[E] ROTATE", 0, -45);
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     ctx.clearRect(0, 0, W, H);
     drawFoundryBackground();
+    drawMirrorsAndSwitch();
     drawCrucibleBobbin();
     drawThreads();
     drawSlagObstacles();
