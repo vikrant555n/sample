@@ -9,6 +9,7 @@
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
   const seamVal = document.getElementById("seamVal");
+  const timeVal = document.getElementById("timeVal");
   const livesVal = document.getElementById("livesVal");
   const spoolVal = document.getElementById("spoolVal");
   const woundVal = document.getElementById("woundVal");
@@ -34,11 +35,12 @@
   ];
 
   const state = {
-    mode: "ready", // "ready" | "running" | "paused" | "empty" | "gameover" | "complete"
+    mode: "ready", // "ready" | "running" | "paused" | "empty" | "gameover" | "timeout" | "complete"
     level: 1,
     score: 0,
     woundCount: 0,
     mirrorRotations: 0,
+    timeLeft: 60,
     lives: 3,
     invulnTimer: 0,
     slagSpawnTimer: 1.8,
@@ -152,6 +154,8 @@
     levelBadge.textContent = `LEVEL ${state.level}`;
     scoreVal.textContent = String(state.score);
     seamVal.textContent = String(state.seamLevel);
+    timeVal.textContent = `${Math.ceil(state.timeLeft)}s`;
+    timeVal.style.color = state.timeLeft <= 10 ? "#ff4d6d" : "";
     livesVal.textContent = String(state.lives);
     spoolVal.textContent = `${state.spoolRemaining}/${state.spoolMax}`;
     woundVal.textContent = String(state.woundCount);
@@ -193,6 +197,15 @@
       startBtn.disabled = true;
       pauseBtn.disabled = true;
       pauseBtn.textContent = "Pause";
+    } else if (nextMode === "timeout") {
+      overlayEyebrow.textContent = "TIME'S UP";
+      overlayTitle.textContent = `Time Out · ${state.score}`;
+      overlayDesc.textContent = `The furnace cooled before the seam was finished! Seams completed: ${state.seamLevel - 1} · Threads wound: ${state.woundCount}.`;
+      overlayStartBtn.textContent = "Restart Run";
+      overlay.classList.remove("hidden");
+      startBtn.disabled = true;
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = "Pause";
     } else if (nextMode === "complete") {
       if (state.level === 1) {
         overlayEyebrow.textContent = "LEVEL 1 COMPLETE";
@@ -228,6 +241,7 @@
     state.score = level === 1 ? 0 : state.score;
     state.woundCount = 0;
     state.mirrorRotations = 0;
+    state.timeLeft = level >= 2 ? 45 : 60;
     state.lives = 3;
     state.invulnTimer = 0;
     state.slagSpawnTimer = level >= 2 ? 1.1 : 1.8;
@@ -363,6 +377,7 @@
       state.score += 150;
       if (state.seamProgress >= state.seamPattern.length) {
         state.score += 300;
+        state.timeLeft += 10;
         state.seamLevel += 1;
         state.seamFlash = 0.8;
         generateSeamPattern();
@@ -432,6 +447,12 @@
     }
 
     if (state.mode !== "running") return;
+
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      setMode("timeout");
+      return;
+    }
 
     if (state.invulnTimer > 0) {
       state.invulnTimer = Math.max(0, state.invulnTimer - dt);
@@ -551,6 +572,12 @@
 
     if (state.mode !== "running") return;
 
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      setMode("timeout");
+      return;
+    }
+
     if (state.invulnTimer > 0) {
       state.invulnTimer = Math.max(0, state.invulnTimer - dt);
     }
@@ -640,7 +667,12 @@
   overlayStartBtn.addEventListener("click", () => {
     if (state.mode === "complete" && state.level === 1) {
       resetGame(2);
-    } else if (state.mode === "empty" || state.mode === "gameover" || state.mode === "complete") {
+    } else if (
+      state.mode === "empty" ||
+      state.mode === "gameover" ||
+      state.mode === "timeout" ||
+      state.mode === "complete"
+    ) {
       resetGame(1);
     }
     setMode("running");
@@ -679,6 +711,12 @@
     }
 
     if (state.mode !== "running") return;
+
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      setMode("timeout");
+      return;
+    }
 
     if (state.invulnTimer > 0) {
       state.invulnTimer = Math.max(0, state.invulnTimer - dt);
