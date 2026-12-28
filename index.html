@@ -10,7 +10,7 @@
   <div class="foundry-shell">
     <header class="hud-bar">
       <div class="brand">
-        <span class="badge">PHASE 6</span>
+        <span class="badge">PHASE 7</span>
         <h1>Crucible Bobbin</h1>
       </div>
       <div class="hud-stats">
@@ -21,6 +21,10 @@
         <div class="stat">
           <span class="label">SEAM</span>
           <span class="value" id="seamVal">1</span>
+        </div>
+        <div class="stat">
+          <span class="label">SPOOL</span>
+          <span class="value heat" id="spoolVal">12/12</span>
         </div>
         <div class="stat">
           <span class="label">WOUND</span>
@@ -47,10 +51,10 @@
 
       <div id="overlay" class="overlay">
         <div class="overlay-card">
-          <p class="eyebrow">PHASE 6 · SEAM PATTERN</p>
-          <h2>Crucible Bobbin</h2>
-          <p class="desc">
-            Follow the seam pattern displayed at the top of the foundry. Wind the matching coloured threads in order onto the bobbin to complete each seam!
+          <p class="eyebrow" id="overlayEyebrow">PHASE 7 · SPOOL LIMIT</p>
+          <h2 id="overlayTitle">Crucible Bobbin</h2>
+          <p class="desc" id="overlayDesc">
+            Your thread spool has a limited capacity of 12 windings. Match the seam pattern in order to maximize your score before the spool runs out!
           </p>
           <div class="controls-hint">
             <span><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd> Move Player</span>

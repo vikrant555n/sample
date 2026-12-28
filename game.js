@@ -9,7 +9,11 @@
   const overlay = document.getElementById("overlay");
   const scoreVal = document.getElementById("scoreVal");
   const seamVal = document.getElementById("seamVal");
+  const spoolVal = document.getElementById("spoolVal");
   const woundVal = document.getElementById("woundVal");
+  const overlayEyebrow = document.getElementById("overlayEyebrow");
+  const overlayTitle = document.getElementById("overlayTitle");
+  const overlayDesc = document.getElementById("overlayDesc");
   const tempVal = document.getElementById("tempVal");
   const statusVal = document.getElementById("statusVal");
   const posReadout = document.getElementById("posReadout");
@@ -28,9 +32,11 @@
   ];
 
   const state = {
-    mode: "ready", // "ready" | "running" | "paused"
+    mode: "ready", // "ready" | "running" | "paused" | "empty"
     score: 0,
     woundCount: 0,
+    spoolMax: 12,
+    spoolRemaining: 12,
     seamLevel: 1,
     seamPattern: [],
     seamProgress: 0,
@@ -106,6 +112,7 @@
   function updateHUD() {
     scoreVal.textContent = String(state.score);
     seamVal.textContent = String(state.seamLevel);
+    spoolVal.textContent = `${state.spoolRemaining}/${state.spoolMax}`;
     woundVal.textContent = String(state.woundCount);
     const heat = Math.round(
       760 + ((state.bobbin.y - state.bobbin.minY) / (state.bobbin.maxY - state.bobbin.minY)) * 420
@@ -127,7 +134,21 @@
       startBtn.disabled = true;
       pauseBtn.disabled = false;
       pauseBtn.textContent = "Resume";
+    } else if (nextMode === "empty") {
+      overlayEyebrow.textContent = "SPOOL DEPLETED";
+      overlayTitle.textContent = `Score: ${state.score}`;
+      overlayDesc.textContent = `You completed ${state.seamLevel - 1} seam(s) and wound ${state.woundCount} thread(s) before running out of spool capacity.`;
+      overlayStartBtn.textContent = "Restart Run";
+      overlay.classList.remove("hidden");
+      startBtn.disabled = true;
+      pauseBtn.disabled = true;
+      pauseBtn.textContent = "Pause";
     } else {
+      overlayEyebrow.textContent = "PHASE 7 · SPOOL LIMIT";
+      overlayTitle.textContent = "Crucible Bobbin";
+      overlayDesc.textContent =
+        "Your thread spool has a limited capacity of 12 windings. Match the seam pattern in order to maximize your score before the spool runs out!";
+      overlayStartBtn.textContent = "Enter Foundry";
       overlay.classList.remove("hidden");
       startBtn.disabled = false;
       pauseBtn.disabled = true;
@@ -139,6 +160,7 @@
   function resetGame() {
     state.score = 0;
     state.woundCount = 0;
+    state.spoolRemaining = state.spoolMax;
     state.seamLevel = 1;
     state.seamFlash = 0;
     generateSeamPattern();
@@ -198,6 +220,7 @@
       b.woundColors.shift();
     }
     state.woundCount += 1;
+    state.spoolRemaining = Math.max(0, state.spoolRemaining - 1);
 
     const target = state.seamPattern[state.seamProgress];
     if (target && color.hex === target.hex) {
@@ -211,6 +234,10 @@
       }
     } else {
       state.score += 25;
+    }
+
+    if (state.spoolRemaining <= 0) {
+      setMode("empty");
     }
 
     for (let k = 0; k < 10; k++) {
@@ -310,7 +337,12 @@
   });
 
   startBtn.addEventListener("click", () => setMode("running"));
-  overlayStartBtn.addEventListener("click", () => setMode("running"));
+  overlayStartBtn.addEventListener("click", () => {
+    if (state.mode === "empty") {
+      resetGame();
+    }
+    setMode("running");
+  });
   pauseBtn.addEventListener("click", () => {
     if (state.mode === "running") setMode("paused");
     else if (state.mode === "paused") setMode("running");
@@ -731,6 +763,30 @@
     ctx.arc(rivetX, 26.5, 2.2, 0, Math.PI * 2);
     ctx.fill();
 
+    // Spool capacity bar right under the seam pattern
+    const ratio = state.spoolRemaining / state.spoolMax;
+    const barW = 190;
+    const barH = 8;
+    const bx = (W - barW) / 2;
+    const by = py + panelH + 8;
+
+    ctx.fillStyle = "rgba(22, 17, 15, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW, barH, 4);
+    ctx.fill();
+
+    ctx.fillStyle = ratio > 0.5 ? "#38d39f" : ratio > 0.2 ? "#ff9d2e" : "#ff4d6d";
+    if (ratio > 0) {
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW * ratio, barH, 4);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#c9b8aa";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
+
     ctx.restore();
   }
 
@@ -835,6 +891,30 @@
     ctx.beginPath();
     ctx.arc(0, -21, 9.5, -Math.PI * 0.8, -Math.PI * 0.15);
     ctx.stroke();
+
+    // Spool capacity bar right under the seam pattern
+    const ratio = state.spoolRemaining / state.spoolMax;
+    const barW = 190;
+    const barH = 8;
+    const bx = (W - barW) / 2;
+    const by = py + panelH + 8;
+
+    ctx.fillStyle = "rgba(22, 17, 15, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW, barH, 4);
+    ctx.fill();
+
+    ctx.fillStyle = ratio > 0.5 ? "#38d39f" : ratio > 0.2 ? "#ff9d2e" : "#ff4d6d";
+    if (ratio > 0) {
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW * ratio, barH, 4);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#c9b8aa";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
 
     ctx.restore();
   }
@@ -996,6 +1076,30 @@
         ctx.stroke();
       }
     });
+
+    // Spool capacity bar right under the seam pattern
+    const ratio = state.spoolRemaining / state.spoolMax;
+    const barW = 190;
+    const barH = 8;
+    const bx = (W - barW) / 2;
+    const by = py + panelH + 8;
+
+    ctx.fillStyle = "rgba(22, 17, 15, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(bx, by, barW, barH, 4);
+    ctx.fill();
+
+    ctx.fillStyle = ratio > 0.5 ? "#38d39f" : ratio > 0.2 ? "#ff9d2e" : "#ff4d6d";
+    if (ratio > 0) {
+      ctx.beginPath();
+      ctx.roundRect(bx, by, barW * ratio, barH, 4);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = "#c9b8aa";
+    ctx.font = "bold 9px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`SPOOL ${state.spoolRemaining}/${state.spoolMax}`, W / 2, by + barH + 11);
 
     ctx.restore();
   }
